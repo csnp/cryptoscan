@@ -578,6 +578,10 @@ All notable changes to CryptoScan are recorded here. This project follows
   evidence locations give. A scan of a single file gives the file's name as
   its URI, as in `CryptoSamples.java` for `crypto-samples/CryptoSamples.java`,
   where a scan of the file's absolute path gave `.`.
+- **`LICENSE` left out the appendix of the Apache License 2.0 text.** The
+  appendix that follows `END OF TERMS AND CONDITIONS` is restored, and the
+  copyright line now sits where the license text places it, after the
+  appendix. The terms of the license are unchanged.
 
 ### Documentation
 

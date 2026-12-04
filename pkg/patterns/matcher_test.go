@@ -170,6 +170,43 @@ func TestMatchQuantumVulnerable(t *testing.T) {
 	}
 }
 
+// OpenSSL names its ECC functions ECDSA_* and ECDH_*. The underscore is a
+// word character, so \b after ECDSA or ECDH must not be required (#20).
+func TestMatchECCOpenSSLFunctions(t *testing.T) {
+	m := NewMatcher()
+	tests := []struct {
+		content    string
+		shouldFind bool
+	}{
+		{"sig = ECDSA_do_sign(digest, dlen, eckey);", true},
+		{"ok = ECDSA_verify(0, digest, dlen, sig, siglen, eckey);", true},
+		{"n = ECDSA_sign(0, digest, dlen, sig, &siglen, eckey);", true},
+		{"len = ECDH_compute_key(out, outlen, pub, eckey, NULL);", true},
+		{"s = ECDSA_SIG_new();", true},
+		{"sig = ECDSA.sign(digest, key)", true},
+		// ECDSA must still start a word.
+		{"x = MYECDSA_thing()", false},
+		{"ECCENTRIC_mode = 1", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.content, func(t *testing.T) {
+			found := false
+			for _, match := range m.Match(tt.content, "sign.c", 1) {
+				if match.PatternID == "ECC-001" {
+					found = true
+					if match.Quantum != types.QuantumVulnerable {
+						t.Errorf("Quantum = %v, want %v", match.Quantum, types.QuantumVulnerable)
+					}
+				}
+			}
+			if found != tt.shouldFind {
+				t.Errorf("ECC-001 found = %v, want %v", found, tt.shouldFind)
+			}
+		})
+	}
+}
+
 func TestMatchHashFunctions(t *testing.T) {
 	m := NewMatcher()
 	tests := []struct {

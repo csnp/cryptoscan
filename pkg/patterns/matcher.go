@@ -464,11 +464,14 @@ func (m *Matcher) loadPatterns() {
 	})
 
 	// ECDSA/ECC Detection
+	// ECDSA_ and ECDH_ start OpenSSL function names such as ECDSA_sign and
+	// ECDH_compute_key, where \b cannot follow the algorithm name because '_'
+	// is a word character.
 	m.patterns = append(m.patterns, Pattern{
 		ID:          "ECC-001",
 		Name:        "Elliptic Curve Cryptography",
 		Category:    "Asymmetric Encryption",
-		Regex:       regexp.MustCompile(`(?i)\b(ECDSA|ECDH|ECC|secp256r1|secp384r1|secp521r1|P-256|P-384|P-521|prime256v1|nistp256|nistp384|nistp521|curve25519|ed25519)\b`),
+		Regex:       regexp.MustCompile(`(?i)\b(?:(?:ECDSA|ECDH)_|(?:ECDSA|ECDH|ECC|secp256r1|secp384r1|secp521r1|P-256|P-384|P-521|prime256v1|nistp256|nistp384|nistp521|curve25519|ed25519)\b)`),
 		Severity:    types.SeverityHigh,
 		Quantum:     types.QuantumVulnerable,
 		Algorithm:   "ECC",

@@ -640,7 +640,7 @@ func TestMatchCertificatePatterns(t *testing.T) {
 	}
 }
 
-func TestCertificateValidationBypassIsCritical(t *testing.T) {
+func TestCertValidationBypassIsCritical(t *testing.T) {
 	m := NewMatcher()
 	testCases := []string{
 		"InsecureSkipVerify: true",
@@ -800,7 +800,7 @@ func reportsPattern(m *Matcher, file, text, id string) bool {
 // (misuse/node-tls-reject-unauthorized), ssl._create_unverified_context
 // (misuse/python-unverified-context), and a checkServerIdentity that checks
 // nothing (misuse/js-check-server-identity).
-func TestCertValidationBypassReportsJavaScriptAndPythonSpellings(t *testing.T) {
+func TestCertBypassInJavaScriptAndPython(t *testing.T) {
 	m := NewMatcher()
 	for _, in := range []misuseInput{
 		{"gate.test.mjs:157", "app.js", "const opts = { rejectUnauthorized: false };"},
@@ -864,7 +864,7 @@ func TestNodeTLSOverrideValueBoundary(t *testing.T) {
 // verification off. cryptoserve documents the first five as non-defects
 // (lib/scanner.mjs:103-107), and its tests hold each of its inputs here
 // unreported.
-func TestCertValidationBypassLeavesNonDefectsUnreported(t *testing.T) {
+func TestCertBypassLeavesNonDefectsOut(t *testing.T) {
 	m := NewMatcher()
 	for _, in := range []misuseInput{
 		{"scanner.test.mjs:523", "app.js", "// Never write NODE_TLS_REJECT_UNAUTHORIZED: 0 anywhere."},
@@ -1010,7 +1010,7 @@ func TestMisuseCheckSeverityAndCategory(t *testing.T) {
 // The effort line of CERT-VALIDATION-BYPASS-001 named Go's InsecureSkipVerify
 // on every finding of the ID, Python and JavaScript ones included. It names no
 // language's setting now.
-func TestCertValidationBypassEffortNamesNoGoSetting(t *testing.T) {
+func TestCertBypassEffortNamesNoGoSetting(t *testing.T) {
 	m := NewMatcher()
 	for _, in := range []struct {
 		file string

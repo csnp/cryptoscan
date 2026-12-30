@@ -277,7 +277,7 @@ func firstDifference(file, format []byte) string {
 // null, or whose use or status is outside the format's sets; a row that
 // carries distrustDate when its status is not distrusted, or lacks it when it
 // is; and a row whose spkiSha256 is not the hash of its spkiDer.
-func TestTrustKeyTableReaderRefusesATableItDoesNotKnow(t *testing.T) {
+func TestTrustKeyReaderRefusesUnknownTable(t *testing.T) {
 	// edited returns the embedded table with one edit made to it.
 	edited := func(edit func(file map[string]any, rows []map[string]any)) []byte {
 		t.Helper()
@@ -583,7 +583,7 @@ func sourceAndReportedFaults(t *testing.T, keys []*trustKey, records []sourceRec
 // fault. The same copy is refused, by a fault that names only the edited
 // row, when one row's reported is a day before its earliest record, or when
 // a row's source holds a captured record that does not list it.
-func TestTrustSourceAndReportedCheckRefusesWhatTheRecordsDoNotGive(t *testing.T) {
+func TestTrustCheckRefusesWhatRecordsLack(t *testing.T) {
 	records := readSourceRecords(t)
 	recorded := func() []*trustKey {
 		t.Helper()
@@ -908,7 +908,7 @@ func TestTrustRulesWithGeneratedKeys(t *testing.T) {
 // The block reader accepts what OpenSSL and LibreSSL read from the same lines
 // and nothing looser, so a finding's Verify command always recomputes its
 // value; anything else raises no finding.
-func TestCertificateBlockReadsOnlyWhatOpenSSLReads(t *testing.T) {
+func TestCertBlockReadsWhatOpenSSLReads(t *testing.T) {
 	good := readFixtureBlocks(t, "root")[0]
 	lines := good.lines[good.index:]
 	end := slices.Index(lines, pemCertificateEnd)

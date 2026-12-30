@@ -34,6 +34,29 @@ All notable changes to CryptoScan are recorded here. This project follows
   IDs are outside `CERT-*` and the category is not `Certificate`, so the
   help's certificate ignore examples leave them in place. The key table is
   generated from the committed certificates by `go generate ./pkg/patterns`.
+- **A trust finding on the removed root's own certificate gives one action
+  for each kind of file, and the text report lists trust findings first.** A
+  rule-3 match of `TRUST-DISTRUSTED-ROOT-001` leads with "File holds emSign
+  ECC Root CA - G3", and its Fix covers a file that software loads as a trust
+  store or CA bundle, which needs the root removed, and a file that holds the
+  certificate on purpose, which needs no change; a certificate the root
+  signed keeps the chain Fix. The text report of `scan` and `gate` numbers
+  trust findings from Finding #1, and the line after the scan-complete line
+  gives their count and the first one's file and line. The finding page gives
+  the command that keeps a bundle's trust finding in view by category, and
+  the commands that record a file held on purpose as reviewed.
+- **The removed-root page's Fix for a trust store or CA bundle states what
+  removing the root stops.** Removing emSign ECC Root CA - G3 stops only the
+  chains that end at it; cross-signed copies of the compromised intermediates
+  chain to a different root, so the software that loads the file also needs
+  to check revocation, or to block the six TLS keys that
+  `TRUST-COMPROMISED-KEY-001` lists by SPKI hash.
+- **The rule-2 Description of `TRUST-COMPROMISED-KEY-001` names the key, not
+  the signer.** It says the certificate is signed under a listed key and that
+  the signature identifies the key, not who held it. The rule-1 and rule-2
+  Descriptions and the incident paragraph of the finding page end by saying
+  that the certificate and every chain through the key need replacing,
+  whether or not the software that validates the chain checks revocation.
 - **A scan names the `node_modules` directories it did not enter.** Installed
   packages were left out of every scan without a word. The text report of
   `scan` now lists each `node_modules` directory the walk passed over,
@@ -71,13 +94,14 @@ All notable changes to CryptoScan are recorded here. This project follows
 - **`--include-reports` scans the files taken for CryptoScan reports because
   of how they start.** A source file whose first line is the
   `Scanning... (findings appear as discovered)` line, or whose first lines
-  are the banner, is taken for text output a scan saved: `scan` and `gate`
-  leave it out and list it with the files that were not scanned, as
-  `CryptoScan report: text`, so `gate` exited 0 on a file that creates a DES
-  cipher below that line, with or without `--include-skipped`. `scan`,
-  `gate`, `cbom` and `pqc` now take `--include-reports`, which reads such
-  files as source; with it, `gate` exits 1 on that file. The file `--output`
-  names is still left out. When a file was left out for how it starts, the
+  are the banner, is now taken for text output a scan saved: `scan` and
+  `gate` leave it out and list it with the files that were not scanned, as
+  `CryptoScan report: text`. On a file that creates a DES cipher below that
+  line, `gate` therefore exits 0, with or without `--include-skipped`, where
+  1.5.0 reads the file and exits 1. `scan`, `gate`, `cbom` and `pqc` take
+  `--include-reports`, which reads such files as source; with it, `gate`
+  exits 1 on that file. The file `--output` names is still left out. When a
+  file was left out for how it starts, the
   list of files not scanned in the text report, and the one printed on stderr
   for the other formats, end with
   `Pass --include-reports to scan as source the files listed as CryptoScan reports because of how they start.`
@@ -119,6 +143,19 @@ All notable changes to CryptoScan are recorded here. This project follows
   Neither finding names an algorithm, so a CBOM from `--format cbom` or
   `cryptoscan cbom` does not list either as a component; the JSON, CSV,
   SARIF and text reports list both.
+- **`cryptoscan patterns list` and `cryptoscan patterns search <term>`** print
+  the detection patterns a scan runs, read from the scanner's own pattern
+  definitions, without scanning anything. Each line has the pattern's ID,
+  severity, quantum risk, category and name, in the order the scanner checks
+  them. `--category` keeps one category, compared as `--ignore-category`
+  compares it, and `--quantum` keeps one quantum risk (`vulnerable`,
+  `partial`, `safe` or `unknown`). `search` keeps the patterns whose ID, name,
+  category, algorithm or description contains the term, ignoring case, and
+  those whose regular expression matches the term, so `search kyber` lists
+  the ML-KEM pattern. `--format json` adds each pattern's description,
+  remediation, references, tags and regular expression. An unknown
+  `--category`, `--quantum` or `--format` value is rejected with the accepted
+  values, and a search that matches nothing says so and exits 0.
 
 ### Changed
 
@@ -179,8 +216,10 @@ All notable changes to CryptoScan are recorded here. This project follows
   the file rather than `--fail-on`. `gate` takes `--no-config`. Upgrading: a
   pipeline whose `scan --fail-on` or `gate` run relied on a `.cryptoscan.yaml`
   it did not name, and that file removes a finding at or above the run's
-  threshold, exits 1 once; add `--config <path>` to the command to keep the
-  file in force, or `--no-config` to run without it.
+  threshold, now exits 1. So does a `gate` run that relied on
+  `failOn: critical` in such a file and has a HIGH finding. Add
+  `--config <path>` to the command to keep the file in force. With
+  `--no-config` the run leaves the file out, and those findings count.
 
 - **With `--fail-on`, and under `gate`, a config file found without
   `--config` that does not parse stops the run.** The file was left out with
@@ -211,29 +250,6 @@ All notable changes to CryptoScan are recorded here. This project follows
   its rule's help is the action for a certificate the root signed. The
   results carry no `partialFingerprints`.
 
-- **A trust finding on the removed root's own certificate gives one action
-  for each kind of file, and the text report lists trust findings first.** A
-  rule-3 match of `TRUST-DISTRUSTED-ROOT-001` leads with "File holds emSign
-  ECC Root CA - G3", and its Fix covers a file that software loads as a trust
-  store or CA bundle, which needs the root removed, and a file that holds the
-  certificate on purpose, which needs no change; a certificate the root
-  signed keeps the chain Fix. The text report of `scan` and `gate` numbers
-  trust findings from Finding #1, and the line after the scan-complete line
-  gives their count and the first one's file and line. The finding page gives
-  the command that keeps a bundle's trust finding in view by category, and
-  the commands that record a file held on purpose as reviewed.
-- **The removed-root page's Fix for a trust store or CA bundle states what
-  removing the root stops.** Removing emSign ECC Root CA - G3 stops only the
-  chains that end at it; cross-signed copies of the compromised intermediates
-  chain to a different root, so the software that loads the file also needs
-  to check revocation, or to block the six TLS keys that
-  `TRUST-COMPROMISED-KEY-001` lists by SPKI hash.
-- **The rule-2 Description of `TRUST-COMPROMISED-KEY-001` names the key, not
-  the signer.** It says the certificate is signed under a listed key and that
-  the signature identifies the key, not who held it. The rule-1 and rule-2
-  Descriptions and the incident paragraph of the finding page end by saying
-  that the certificate and every chain through the key need replacing,
-  whether or not the software that validates the chain checks revocation.
 - **A JSON finding names its severity.** `--format json` wrote each finding's
   severity as a number from 0 to 4, as in `"severity": 3`, while
   `summary.bySeverity` is keyed by name. Each finding now carries the name, as
@@ -310,6 +326,22 @@ All notable changes to CryptoScan are recorded here. This project follows
   no longer names Go's `InsecureSkipVerify`; it reads "Immediate action
   required - remove the setting that turns off certificate verification" in
   every language.
+- **A finding that needs no change prints `Guidance:` instead of `Fix:`.** That
+  is a finding at INFO severity whose algorithm is not quantum vulnerable and
+  has no language-specific replacement, such as a use of ML-KEM or
+  AES-256-GCM, so `ML-KEM is NIST-approved and quantum-safe.` is no longer
+  labelled a fix. On `crypto-samples`, 53 of the 110 findings print `Fix:` and
+  57 print `Guidance:`, where 1.5.0 prints `Fix:` for all 110.
+  `--group-by file` prints the same lines. JSON findings carry the sentence
+  in the new `guidance` field, with `fix` empty when `guidance` is set. SARIF
+  output has no such field and CSV output no such column.
+- **The `crypto-js` dependency finding names its replacement.** It reads
+  `Replace crypto-js with node:crypto in Node.js or the Web Crypto API (crypto.subtle) in the browser, then remove crypto-js from package.json`,
+  where 1.5.0 reads
+  `Consider using Web Crypto API or node:crypto for better security`. SARIF
+  carries the text as the `help.text` of the `DEP-crypto-js` rule in
+  `runs[0].tool.driver.rules`, whose result has the finding ID
+  `DEP-crypto-js-package.json`, and CSV carries it in the Remediation column.
 
 ### Fixed
 
@@ -321,21 +353,22 @@ All notable changes to CryptoScan are recorded here. This project follows
   `metadata.scanRoot`, `scanTarget` `.`) written from inside the tree before
   `tools/a.py` and `tools/b.py` moved to `a.py` and `b.py`, the paths `a.py`
   and `b.py` gave the baseline the root of `tools/`. That directory holds
-  every listed file, so the change above did not look for another root, and
-  under it the entries of `tools/keys.py` are keyed at `keys.py`.
+  every listed file, so the change in the next entry does not by itself look
+  for another root, and under it the entries of `tools/keys.py` are keyed at
+  `keys.py`.
   `cryptoscan scan . --stream=false --format json --baseline ../baseline.json`
   listed RSA-001 twice and KEYSIZE-001 in `tools/keys.py`, which did not
   move, as new, and `cryptoscan gate . --baseline ../baseline.json` exited 1
-  with no config file, with `--no-config` and with a `.cryptoscan.yaml` that
-  ignores RSA-001 and KEYSIZE-001; `scan --fail-on high` exited 1 too. When
+  with no config file, as did `scan --fail-on high`. When
   the directory proposed by the most files holds every listed file, the next
   directory proposed that also holds every listed file is now found, and the
   reported findings are matched with the same three-step method under the
   first directory and then under that one; the removed findings the first
   directory does not accept are set against the entries left under that
   directory as well. In the tree above, the report lists no finding, and
-  `gate` exits 0 with no config file, with `--no-config` and with that config
-  file, as does `scan --fail-on high`. With a baseline that records its root,
+  `gate` exits 0 with no config file, with `--no-config` and with a
+  `.cryptoscan.yaml` that ignores RSA-001 and KEYSIZE-001, as does
+  `scan --fail-on high`. With a baseline that records its root,
   written from the same tree before the move, the report lists the
   BLOWFISH-001 findings in `a.py` and `b.py` and `gate` exits 0, as before.
 
@@ -358,8 +391,8 @@ All notable changes to CryptoScan are recorded here. This project follows
   same `gate` run exit 0. When the directory proposed by the most files
   leaves out a file the baseline lists, the directory every listed file is
   under is now found in the same way, and the reported findings are matched
-  against the entries with the same three-step method the removed findings
-  already used: each finding in turn takes the first entry that matches it
+  against the entries in three steps, as the removed findings are: each
+  finding in turn takes the first entry that matches it
   under the directory every listed file is under, then, for a finding still
   without one, the first entry that matches it under the directory proposed
   by the most files; a finding still without one then takes an entry that
@@ -496,24 +529,22 @@ All notable changes to CryptoScan are recorded here. This project follows
   insight names the quantum-vulnerable libraries found in dependency
   manifests after `Libraries detected:`. That list followed the iteration
   order of a Go map, which changes from run to run, so scans of the same tree
-  could list the libraries in different orders. Eight scans of a directory
-  whose `package.json` depends on `node-forge`, `tweetnacl` and `jose` and
-  whose `requirements.txt` lists `pycryptodome`, `pynacl` and `cryptography`
-  gave four different orders. The list is now sorted by name, as in
+  could give different lists. Eight scans of a directory whose `package.json`
+  depends on `node-forge`, `tweetnacl` and `jose` and whose
+  `requirements.txt` lists `pycryptodome`, `pynacl` and `cryptography` gave
+  four different lists, each naming two of the six libraries, one for each
+  manifest. The list now names all six, sorted by name, as in
   `Libraries detected: cryptography, jose, node-forge, pycryptodome, pynacl, tweetnacl.`,
-  and the same eight scans give that one order.
+  and the same eight scans give that one list.
 
 - **A directory whose name differs only in letter case from one a scan leaves
   out by default is scanned like any other directory.** A directory named
   `Dist` was entered and the files directly in it were scanned, while a
-  directory inside it was left out and counted under the default rule `dist`.
-  For a tree holding `Dist/top.py` and `Dist/sub/s.py`,
-  `cryptoscan scan . --format json` gave findings in `Dist/top.py` alone,
-  `filesScanned` 1 and
-  `"skipped":{"files":1,"directories":1,"rules":["dist"],"paths":["Dist/sub"]}`,
-  and the text report printed
-  `1 file in 1 directory was not scanned (default rules: dist).` Directories
-  named `Build`, `Out`, `Bin` and `Coverage` were split the same way. The
+  directory inside it was left out. For a tree holding `Dist/top.py` and
+  `Dist/sub/s.py`, `cryptoscan scan . --format json` gave findings in
+  `Dist/top.py` alone and `filesScanned` 1, and neither the JSON nor the text
+  report named `Dist/sub`. Directories named `Build`, `Out`, `Bin` and
+  `Coverage` were split the same way. The
   default rules now match a name only in the letter case
   [How CryptoScan works](docs/how-it-works.md#directories-left-out-by-default)
   shows, so the same scan gives findings in both files, `filesScanned` 2 and
@@ -578,22 +609,163 @@ All notable changes to CryptoScan are recorded here. This project follows
   evidence locations give. A scan of a single file gives the file's name as
   its URI, as in `CryptoSamples.java` for `crypto-samples/CryptoSamples.java`,
   where a scan of the file's absolute path gave `.`.
-- **`LICENSE` left out the appendix of the Apache License 2.0 text.** The
-  appendix that follows `END OF TERMS AND CONDITIONS` is restored, and the
-  copyright line now sits where the license text places it, after the
-  appendix. The terms of the license are unchanged.
+- **`LICENSE` is the published Apache License 2.0 text, with this project's
+  copyright line.** The appendix that follows `END OF TERMS AND CONDITIONS`
+  was left out, and the definition of "Contribution" read "submitted to the
+  Licensor for inclusion in the Work", where the text the Apache Software
+  Foundation publishes at https://www.apache.org/licenses/LICENSE-2.0.txt
+  reads "submitted to Licensor for inclusion in the Work". Both now match it,
+  and the copyright line replaces the placeholder line in the appendix.
+  Two tests in `cmd/cryptoscan` compare `LICENSE` with a copy of the published
+  file and fail at the first difference.
+- **A file skipped as minified is now named in the report.** Scanning a
+  directory that held only `app.js`, one 674-byte line calling
+  `crypto.createHash("md5")`, printed `Scanned:  1 files • 0 lines • 675 B`
+  and `No cryptographic findings detected`, and nothing said the file had
+  been skipped as minified. A file named `app.min.js` was left out without a
+  word as well. The text report of `scan` and `gate` now lists each such file
+  after the severity breakdown, with the reason:
+  `minified or generated: its lines average 674 bytes`,
+  `minified: the file name ends in .min.js`, or, for a file with a line too
+  long for the scanner to read, `minified or generated: a line is 1 MB or
+  longer`. It names up to ten files and counts the rest. The JSON reports of
+  `scan` and `gate` carry the files under `skippedFiles` on every scan, as an
+  empty array when nothing was skipped, and for JSON, SARIF, CSV and CBOM
+  output the files are also named on stderr. A minified file that `--include` or the documentation
+  rule would have left out anyway is not listed. The exit code does not
+  change, with or without `--fail-on`.
+- **A file listed as not scanned is no longer counted as scanned.** A file
+  skipped because its lines average above the minified threshold, or because
+  a line is 1 MB or longer, was read before the skip and counted in the
+  summary's `Scanned:` line, in `filesScanned` and `bytesScanned` in JSON, and
+  in `languageStats`, and 1.5.0 does not say that the file was skipped. A
+  directory holding only `app.js`, one 365-byte line calling
+  `crypto.createHash("md5")`, printed `Scanned:  1 files • 0 lines • 366 B`;
+  it now prints `Scanned:  0 files • 0 lines • 0 B`, `filesScanned` is 0, and
+  the report lists the file as not scanned. A file skipped by its name, such
+  as `app.min.js`, was already left out of these counts.
+- **A package.json that starts with a UTF-8 byte order mark is now read.**
+  npm 11.20.0 reads such a file, but the scanner could not decode it, and the
+  report had no finding and no notice for it while counting it in the
+  `Scanned:` line and in `filesScanned`. A directory holding only a
+  package.json made of the bytes EF BB BF followed by
+  `{"name": "fixture", "version": "1.0.0", "dependencies": {"crypto-js": "^4.2.0"}}`
+  and a newline printed `Scanned:  1 files • 0 lines • 84 B` and
+  `No cryptographic findings detected`; it now reports the
+  `DEP-crypto-js-package.json` finding. The mark is removed before a
+  dependency manifest is parsed, so a `requirements.txt` that starts with one
+  and has `cryptography==41.0.0` on its first line now reports
+  `DEP-cryptography-requirements.txt`, where it reported nothing.
+- **A package.json that cannot be decoded is now named in the report.** It
+  had no finding and no notice, and was counted as scanned. It is now listed
+  under `unanalyzedFiles` in JSON, in the text summary and as an error-level
+  `toolExecutionNotifications` entry in SARIF, with the line where decoding
+  stopped and the reason, such as `not valid JSON: unexpected end of JSON
+  input` or `unexpected JSON array in "dependencies"`, and for JSON, SARIF,
+  CSV and CBOM output it is also named on stderr. It is left out of the
+  `Scanned:` line, `filesScanned` and `bytesScanned`. With `--fail-on` set,
+  and in `gate`, such a file makes the run exit 1, as a file whose analysis
+  stopped on an internal error does; without `--fail-on`, `scan` exits as
+  before. The text summary asks for the file to be reported at the issue
+  tracker only when a listed file stopped on an internal error.
+- **A manifest that lists two known crypto libraries now gives a finding for
+  each.** Each dependency finding is put on line 1 of its manifest, and
+  findings with the same file, line and category were merged into one, so the
+  report kept one of the libraries a manifest lists and dropped the rest. A
+  `requirements.txt` holding `cryptography==41.0.0` and
+  `pycryptodome==3.20.0` reported only `DEP-cryptography-requirements.txt`,
+  and its text report printed `Scan complete: 1 finding in 1 file` and
+  `1 repeats a match of the same kind on the same line and is counted with
+  it.` It now also reports `DEP-PyCryptodome-requirements.txt`, the text
+  report prints `Scan complete: 2 findings in 1 file` without that line, and
+  the JSON findings, SARIF results, CSV rows and CBOM components of the scan
+  hold two entries each, where they held one. A package.json whose
+  dependencies are `crypto-js` and `node-forge` reported one of them, and
+  which one could change between runs: of 12 JSON scans of one such
+  directory, 11 kept `crypto-js` and one kept `node-forge`. Each of 12 scans
+  now reports `DEP-crypto-js-package.json` and `DEP-node-forge-package.json`.
+  A post-quantum library lost to a quantum-vulnerable one: a go.mod requiring
+  `github.com/cloudflare/circl` and `github.com/go-jose/go-jose/v4` reported
+  only `DEP-go-jose-go.mod`. It now also reports `DEP-circl-go.mod`, and its
+  JSON `migrationScore` moves from score 0, level `CRITICAL`, to score 50,
+  level `MEDIUM`. A library named twice in one manifest is still one finding,
+  as in a `requirements.txt` that lists `cryptography==41.0.0` on two lines,
+  or a go.mod that names circl under `require` and in a `replace` line. A
+  baseline saved before this change does not hold the libraries that were
+  dropped: with the JSON report of the `requirements.txt` scan above, saved
+  before this change, as the baseline, `scan --baseline` reports
+  `DEP-PyCryptodome-requirements.txt` as its one finding, and
+  `gate --fail-on medium --baseline` exits 1, where it exited 0.
+- **A dependency manifest the scanner has no reader for is now named in the
+  report.** `build.gradle`, `build.gradle.kts`, `Pipfile`, `composer.json`,
+  `packages.config`, `nuget.config` and `go.sum` are classed as dependency
+  manifests, so their lines are not searched, but the scanner has no reader
+  for them, and the report had no finding and no notice for such a file while
+  counting it in the `Scanned:` line and in `filesScanned`. A directory
+  holding only a `build.gradle` that declares
+  `implementation 'org.bouncycastle:bcprov-jdk18on:1.77'` printed
+  `Scanned:  1 files • 0 lines • 75 B` and `No cryptographic findings
+  detected`, while the same dependency in a `pom.xml` reports
+  `DEP-Bouncy Castle-pom.xml`. Such a file is now listed with the files that
+  were not scanned, with the reason `dependency manifest: the scanner does not
+  read this format`, in the text summary, under `skippedFiles` in JSON, and on
+  stderr for JSON, SARIF, CSV and CBOM output, and the text summary adds
+  `Check the dependency manifests for cryptography libraries by hand.` It is
+  left out of the `Scanned:` line, `filesScanned`, `bytesScanned` and
+  `languageStats`. Findings and the exit code do not change, with or without
+  `--fail-on`. A Go module's `go.sum` is listed this way too; the `go.mod`
+  beside it is read as before. The README, the how-it-works page and the
+  roadmap said dependency scanning covered 20+ package managers; they now
+  name the seven manifests a scan reads: `package.json`, `requirements.txt`,
+  `pyproject.toml`, `go.mod`, `pom.xml`, `Cargo.toml` and `Gemfile`.
+- **A package.json key is read as `dependencies` or `devDependencies` only
+  when it is written that way.** The scanner matched the two keys without
+  regard to case, which npm 11.20.0 does not do. A directory holding only a
+  package.json made of
+  `{"name": "fixture", "version": "1.0.0", "dependencies": {"crypto-js": "^4.2.0"}, "DevDependencies": "none"}`
+  and a newline, where `npm pkg get dependencies` prints `crypto-js`, had no
+  finding and no notice, because the value under `DevDependencies` could not
+  be decoded. It now reports `DEP-crypto-js-package.json`. The `Scanned:`
+  line, `1 files • 0 lines • 108 B`, and the exit code of `gate`, 0, do not
+  change. A package.json whose only list is under `Dependencies`, where
+  `npm pkg get dependencies` prints `{}`, reported
+  `DEP-crypto-js-package.json`; it now reports no finding. When a
+  package.json repeats the `dependencies` key, `ScanDependencies` in
+  `pkg/analyzer` now reads the last list, as `npm pkg get dependencies`
+  prints it, where it read the packages under both copies.
+- **The text report lists "Categories Found" in a stable order.** The block
+  was rendered from a map, and six text scans of `crypto-samples` printed it
+  in six orders. It now lists the category with the most findings first, and
+  categories with the same count in name order, so six text scans of
+  `crypto-samples` from the same build print it identically. Six text
+  reports of `crypto-samples` run with `--stream=false` are identical apart
+  from their Time, Duration and Speed lines.
+- **Four `scan` flags that were parsed and ignored now work or are gone.**
+  Their help text said so, and a flag that parses and does nothing is a dead
+  end in the one place meant to unblock the user. `--max-depth` limits the
+  walk: `--max-depth 1` scans only the files directly in the target, `2` adds
+  the files in its subdirectories, and so on. `--context` sets how many
+  source lines a finding keeps before and after its match, in the text report
+  and in `sourceContext` of the JSON report; the default is still 3, and
+  `--context 0` keeps the matched line alone. `--group-by` accepts `file`,
+  the one value it implements; `severity`, `category` and `quantum` are
+  rejected with `unknown --group-by "severity" (valid: file)` before anything
+  is scanned.
+  `--git-history` is removed: passing it fails with `unknown flag:
+  --git-history` instead of scanning the working tree as if the history had
+  been asked for. `--progress` was parsed and ignored as well, with no note
+  in its help: the progress line appeared on a terminal after every 50 files
+  whether or not the flag was given. It is now printed only with `-p` or
+  `--progress`, for text output on a terminal, at the first file scanned and
+  then every 50 files. A negative `--max-depth` or `--context` is rejected.
+  A test scans a small tree with and without each flag and fails when the
+  report, exit code and error are the same, so a flag cannot be listed
+  without an effect. In the `scanner` package, `Config` gains `ContextLines`
+  and loses `ScanGitHistory`, which nothing read; a `Config` built without
+  `ContextLines` keeps only the matched line.
 
 ### Documentation
 
-- **The terms in `LICENSE` match the Apache License 2.0 text word for word.**
-  The definition of "Contribution" read "submitted to the Licensor for
-  inclusion in the Work", where the text the Apache Software Foundation
-  publishes at https://www.apache.org/licenses/LICENSE-2.0.txt reads
-  "submitted to Licensor for inclusion in the Work". The copyright line and
-  license notice after `END OF TERMS AND CONDITIONS` are unchanged.
-  `TestLicenseTermsMatchTheApacheLicense` in `cmd/cryptoscan` compares the
-  terms in `LICENSE` word for word with a copy of the published file, and
-  fails at the first word that differs, naming its line.
 - **The whole-word limitation in the README, `docs/how-it-works.md` and
   `cryptoscan scan --help` names the patterns it applies to.** The three
   texts said that detection matches whole words, so a compound identifier
@@ -608,24 +780,17 @@ All notable changes to CryptoScan are recorded here. This project follows
   `internal/cli` fails when a sentence about whole words in one of the three
   texts names no pattern ID, or names a pattern whose expression can start
   or end inside a word.
+- **The README and `docs/how-it-works.md` point to `cryptoscan patterns list`
+  for the full pattern list.** Both said every pattern is in `PATTERNS.md`,
+  whose tables list 85 pattern IDs: 14 of them are IDs the matcher does not
+  define, and 19 IDs the matcher defines are missing. `PATTERNS.md` now says
+  that its tables are written by hand and that the command shows what a scan
+  runs. `docs/commands.md` lists the `patterns` commands and their flags.
 
 ## [1.5.0] - 2026-10-18
 
 ### Added
 
-- **`cryptoscan patterns list` and `cryptoscan patterns search <term>`** print
-  the detection patterns a scan runs, read from the scanner's own pattern
-  definitions, without scanning anything. Each line has the pattern's ID,
-  severity, quantum risk, category and name, in the order the scanner checks
-  them. `--category` keeps one category, compared as `--ignore-category`
-  compares it, and `--quantum` keeps one quantum risk (`vulnerable`,
-  `partial`, `safe` or `unknown`). `search` keeps the patterns whose ID, name,
-  category, algorithm or description contains the term, ignoring case, and
-  those whose regular expression matches the term, so `search kyber` lists
-  the ML-KEM pattern. `--format json` adds each pattern's description,
-  remediation, references, tags and regular expression. An unknown
-  `--category`, `--quantum` or `--format` value is rejected with the accepted
-  values, and a search that matches nothing says so and exits 0.
 - **The scan summary counts findings by context.** Text output has a
   "Findings by context:" block after the severity breakdown, with one line per
   kind and the number reported or withheld. The kinds are the rules that
@@ -699,163 +864,6 @@ change how `scan` decides its exit code.
   config file. It cannot be combined with `--config`.
 
 ### Fixed
-
-- **A file skipped as minified is now named in the report.** Scanning a
-  directory that held only `app.js`, one 674-byte line calling
-  `crypto.createHash("md5")`, printed `Scanned:  1 files • 0 lines • 675 B`
-  and `No cryptographic findings detected`, and nothing said the file had
-  been skipped as minified. A file named `app.min.js` was left out without a
-  word as well. The text report of `scan` and `gate` now lists each such file
-  after the severity breakdown, with the reason:
-  `minified or generated: its lines average 674 bytes`,
-  `minified: the file name ends in .min.js`, or, for a file with a line too
-  long for the scanner to read, `minified or generated: a line is 1 MB or
-  longer`. It names up to ten files and counts the rest. The JSON reports of
-  `scan` and `gate` carry the files under `skippedFiles` on every scan, as an
-  empty array when nothing was skipped, and for JSON, SARIF, CSV and CBOM
-  output the files are also named on stderr. A minified file that `--include` or the documentation
-  rule would have left out anyway is not listed. The exit code does not
-  change, with or without `--fail-on`.
-
-- **A file listed as not scanned is no longer counted as scanned.** A file
-  skipped because its lines average above the minified threshold, or because
-  a line is 1 MB or longer, was read before the skip and counted in the
-  summary's `Scanned:` line, in `filesScanned` and `bytesScanned` in JSON, and
-  in `languageStats`, while the same report listed it as not scanned. A
-  directory holding only `app.js`, one 365-byte line calling
-  `crypto.createHash("md5")`, printed `Scanned:  1 files • 0 lines • 366 B`;
-  it now prints `Scanned:  0 files • 0 lines • 0 B`, and `filesScanned` is 0.
-  A file skipped by its name, such as `app.min.js`, was already left out of
-  these counts.
-
-- **A package.json that starts with a UTF-8 byte order mark is now read.**
-  npm 11.20.0 reads such a file, but the scanner could not decode it, and the
-  report had no finding and no notice for it while counting it in the
-  `Scanned:` line and in `filesScanned`. A directory holding only a
-  package.json made of the bytes EF BB BF followed by
-  `{"name": "fixture", "version": "1.0.0", "dependencies": {"crypto-js": "^4.2.0"}}`
-  and a newline printed `Scanned:  1 files • 0 lines • 84 B` and
-  `No cryptographic findings detected`; it now reports the
-  `DEP-crypto-js-package.json` finding. The mark is removed before a
-  dependency manifest is parsed, so a `requirements.txt` that starts with one
-  and has `cryptography==41.0.0` on its first line now reports
-  `DEP-cryptography-requirements.txt`, where it reported nothing.
-
-- **A package.json that cannot be decoded is now named in the report.** It
-  had no finding and no notice, and was counted as scanned. It is now listed
-  under `unanalyzedFiles` in JSON, in the text summary and as an error-level
-  `toolExecutionNotifications` entry in SARIF, with the line where decoding
-  stopped and the reason, such as `not valid JSON: unexpected end of JSON
-  input` or `unexpected JSON array in "dependencies"`, and for JSON, SARIF,
-  CSV and CBOM output it is also named on stderr. It is left out of the
-  `Scanned:` line, `filesScanned` and `bytesScanned`. With `--fail-on` set,
-  and in `gate`, such a file makes the run exit 1, as a file whose analysis
-  stopped on an internal error does; without `--fail-on`, `scan` exits as
-  before. The text summary asks for the file to be reported at the issue
-  tracker only when a listed file stopped on an internal error.
-
-- **A manifest that lists two known crypto libraries now gives a finding for
-  each.** Each dependency finding is put on line 1 of its manifest, and
-  findings with the same file, line and category were merged into one, so the
-  report kept one of the libraries a manifest lists and dropped the rest. A
-  `requirements.txt` holding `cryptography==41.0.0` and
-  `pycryptodome==3.20.0` reported only `DEP-cryptography-requirements.txt`,
-  and its text report printed `Scan complete: 1 finding in 1 file` and
-  `1 repeats a match of the same kind on the same line and is counted with
-  it.` It now also reports `DEP-PyCryptodome-requirements.txt`, the text
-  report prints `Scan complete: 2 findings in 1 file` without that line, and
-  the JSON findings, SARIF results, CSV rows and CBOM components of the scan
-  hold two entries each, where they held one. A package.json whose
-  dependencies are `crypto-js` and `node-forge` reported one of them, and
-  which one could change between runs: of 12 JSON scans of one such
-  directory, 11 kept `crypto-js` and one kept `node-forge`. Each of 12 scans
-  now reports `DEP-crypto-js-package.json` and `DEP-node-forge-package.json`.
-  A post-quantum library lost to a quantum-vulnerable one: a go.mod requiring
-  `github.com/cloudflare/circl` and `github.com/go-jose/go-jose/v4` reported
-  only `DEP-go-jose-go.mod`. It now also reports `DEP-circl-go.mod`, and its
-  JSON `migrationScore` moves from score 0, level `CRITICAL`, to score 50,
-  level `MEDIUM`. A library named twice in one manifest is still one finding,
-  as in a `requirements.txt` that lists `cryptography==41.0.0` on two lines,
-  or a go.mod that names circl under `require` and in a `replace` line. A
-  baseline saved before this change does not hold the libraries that were
-  dropped: with the JSON report of the `requirements.txt` scan above, saved
-  before this change, as the baseline, `scan --baseline` reports
-  `DEP-PyCryptodome-requirements.txt` as its one finding, and
-  `gate --fail-on medium --baseline` exits 1, where it exited 0.
-
-- **A dependency manifest the scanner has no reader for is now named in the
-  report.** `build.gradle`, `build.gradle.kts`, `Pipfile`, `composer.json`,
-  `packages.config`, `nuget.config` and `go.sum` are classed as dependency
-  manifests, so their lines are not searched, but the scanner has no reader
-  for them, and the report had no finding and no notice for such a file while
-  counting it in the `Scanned:` line and in `filesScanned`. A directory
-  holding only a `build.gradle` that declares
-  `implementation 'org.bouncycastle:bcprov-jdk18on:1.77'` printed
-  `Scanned:  1 files • 0 lines • 75 B` and `No cryptographic findings
-  detected`, while the same dependency in a `pom.xml` reports
-  `DEP-Bouncy Castle-pom.xml`. Such a file is now listed with the files that
-  were not scanned, with the reason `dependency manifest: the scanner does not
-  read this format`, in the text summary, under `skippedFiles` in JSON, and on
-  stderr for JSON, SARIF, CSV and CBOM output, and the text summary adds
-  `Check the dependency manifests for cryptography libraries by hand.` It is
-  left out of the `Scanned:` line, `filesScanned`, `bytesScanned` and
-  `languageStats`. Findings and the exit code do not change, with or without
-  `--fail-on`. A Go module's `go.sum` is listed this way too; the `go.mod`
-  beside it is read as before. The README, the how-it-works page and the
-  roadmap said dependency scanning covered 20+ package managers; they now
-  name the seven manifests a scan reads: `package.json`, `requirements.txt`,
-  `pyproject.toml`, `go.mod`, `pom.xml`, `Cargo.toml` and `Gemfile`.
-
-- **A package.json key is read as `dependencies` or `devDependencies` only
-  when it is written that way.** The scanner matched the two keys without
-  regard to case, which npm 11.20.0 does not do. A directory holding only a
-  package.json made of
-  `{"name": "fixture", "version": "1.0.0", "dependencies": {"crypto-js": "^4.2.0"}, "DevDependencies": "none"}`
-  and a newline, where `npm pkg get dependencies` prints `crypto-js`, had no
-  finding, listed the file as not analyzed at line 1 with the reason
-  `unexpected JSON string in "devDependencies"`, a key the file does not
-  hold, printed `Scanned:  0 files • 0 lines • 0 B`, and `gate` exited 1. It
-  now reports `DEP-crypto-js-package.json`, prints
-  `Scanned:  1 files • 0 lines • 108 B`, and `gate` exits 0. A package.json
-  whose only list is under `Dependencies`, where `npm pkg get dependencies`
-  prints `{}`, reported `DEP-crypto-js-package.json`; it now reports no
-  finding. The line and reason reported for a value of the wrong type under
-  `dependencies` or `devDependencies` do not change. When a package.json
-  repeats the `dependencies` key, `ScanDependencies` in `pkg/analyzer` now
-  reads the last list, as `npm pkg get dependencies` prints it, where it read
-  the packages under both copies.
-
-- **The text report lists "Categories Found" in a stable order.** The block
-  was rendered from a map, and six text scans of `crypto-samples` printed it
-  in six orders. It now lists the category with the most findings first, and
-  categories with the same count in name order, so six text scans of
-  `crypto-samples` from the same build print it identically. Six text
-  reports of `crypto-samples` run with `--stream=false` are identical apart
-  from their Time, Duration and Speed lines.
-
-- **Four `scan` flags that were parsed and ignored now work or are gone.**
-  Their help text said so, and a flag that parses and does nothing is a dead
-  end in the one place meant to unblock the user. `--max-depth` limits the
-  walk: `--max-depth 1` scans only the files directly in the target, `2` adds
-  the files in its subdirectories, and so on. `--context` sets how many
-  source lines a finding keeps before and after its match, in the text report
-  and in `sourceContext` of the JSON report; the default is still 3, and
-  `--context 0` keeps the matched line alone. `--group-by` accepts `file`,
-  the one value it implements; `severity`, `category` and `quantum` are
-  rejected with `unknown --group-by "severity" (valid: file)` before anything
-  is scanned.
-  `--git-history` is removed: passing it fails with `unknown flag:
-  --git-history` instead of scanning the working tree as if the history had
-  been asked for. `--progress` was parsed and ignored as well, with no note
-  in its help: the progress line appeared on a terminal after every 50 files
-  whether or not the flag was given. It is now printed only with `-p` or
-  `--progress`, for text output on a terminal, at the first file scanned and
-  then every 50 files. A negative `--max-depth` or `--context` is rejected.
-  A test scans a small tree with and without each flag and fails when the
-  report, exit code and error are the same, so a flag cannot be listed
-  without an effect. In the `scanner` package, `Config` gains `ContextLines`
-  and loses `ScanGitHistory`, which nothing read; a `Config` built without
-  `ContextLines` keeps only the matched line.
 
 - **SARIF rules are listed in a stable order.** `runs[0].tool.driver.rules`
   was listed in a different order on each run of an unchanged tree. Rules are
@@ -952,35 +960,18 @@ change how `scan` decides its exit code.
   were already skipped by name and behave as before. The default patterns
   skip directories only: a file named `build` or `target` is not excluded.
 
-- **Every finding now says how to check it and what, if anything, to
-  change.** Each finding in the text report has a `Verify:` line with a
-  command that prints the matched line (`sed -n '96p' <file>`, using the path
-  the finding prints, or a `grep` of the manifest for a dependency), and a
-  `Fix:` line with one change for that algorithm in that language, for
-  example
+- **Every finding now says how to check it and what to change.** Each finding
+  in the text report has a `Verify:` line with a command that prints the
+  matched line (`sed -n '96p' <file>`, using the path the finding prints, or a
+  `grep` of the manifest for a dependency), and a `Fix:` line with one change
+  for that algorithm in that language, for example
   `Replace MessageDigest.getInstance("MD5") with MessageDigest.getInstance("SHA-256")`.
   Where no language-specific text exists, the pattern's remediation sentence
-  is the fix, and it is no longer printed twice. A finding that needs no
-  change, one at INFO severity whose algorithm is not quantum vulnerable and
-  has no language-specific replacement, such as a use of ML-KEM or
-  AES-256-GCM, prints that sentence on a `Guidance:` line instead, so
-  `ML-KEM is NIST-approved and quantum-safe.` is no longer labelled a fix. On `crypto-samples`, 53 of the 110 findings print `Fix:`
-  and 57 print `Guidance:`. The `crypto-js` dependency finding names its
-  replacement:
-  `Replace crypto-js with node:crypto in Node.js or the Web Crypto API (crypto.subtle) in the browser, then remove crypto-js from package.json`.
-  `--group-by file` prints these lines, and JSON findings carry them in the
-  new `verify`, `fix` and `guidance` fields, with `fix` empty when `guidance`
-  is set. SARIF output has no such field and CSV output no such column, but
-  both carry the new `crypto-js` text where they carried
-  `Consider using Web Crypto API or node:crypto for better security`: SARIF
-  as the `help.text` of the `DEP-crypto-js-package.json` rule in
-  `runs[0].tool.driver.rules`, and CSV in the Remediation column of that
-  finding's row. CSV rows also carry the new Impact and Effort text. On
-  `crypto-samples`, which has no `package.json` or other dependency
-  manifest, SARIF output has the same rules and results as 1.4.0, with the
-  rules in the order described under "SARIF rules are listed in a stable
-  order". In the CSV output for `crypto-samples`, 109 of the 110 rows differ
-  from 1.4.0, all of them in the Impact and Effort columns only.
+  is the fix, and it is no longer printed twice. `--group-by file` prints both
+  lines, and JSON findings carry them in the new `verify` and `fix` fields.
+  SARIF output is unchanged. CSV output has no new column; its rows carry the
+  new Impact and Effort text (on `crypto-samples`, 109 of the 110 rows differ
+  from 1.4.0, all of them in those two columns only).
 
 - **Effort no longer says "Assessment needed".** On `crypto-samples/`, 65 of
   the 110 findings ended in that placeholder. Effort now comes from the
@@ -1106,13 +1097,6 @@ change how `scan` decides its exit code.
 
 ### Documentation
 
-- **The README and `docs/how-it-works.md` point to `cryptoscan patterns list`
-  for the full pattern list.** Both said every pattern is in `PATTERNS.md`,
-  whose tables list 85 pattern IDs: 14 of them are IDs the matcher does not
-  define, and 19 IDs the matcher defines are missing. `PATTERNS.md` now says
-  that its tables are written by hand and that the command shows what a scan
-  runs. `docs/commands.md` lists the `patterns` commands and their flags.
-
 - **The CBOM fields are documented, and a test keeps the page accurate.**
   `docs/cbom-fields.md` lists every field the CBOM output writes, the line in
   the reporter that sets it and its CycloneDX 1.6 definition, and maps the
@@ -1180,12 +1164,18 @@ change how `scan` decides its exit code.
   also matches whole words only, so compound identifiers such as
   `RSAPrivateKey` and `AESCipher` are not matched.
 
+- **Four flags are accepted and ignored:** `--context`, `--max-depth`,
+  `--git-history`, and `--group-by` for the values `severity`, `category` and
+  `quantum`. Their help text says so. `--group-by file` works.
+
 - **Two text reports of an unchanged tree can differ beyond their timing
   lines.** The findings listed while the scan runs appear in the order the
-  parallel workers find them: six runs on `crypto-samples/` listed the
-  findings in six orders. With `--stream=false`, only the timing lines
-  change. To compare runs, use `--stream=false`, or `--format json`, which
-  lists the findings in the same order on every run.
+  parallel workers find them, and the "Categories Found" block is rendered
+  from a map: six runs on `crypto-samples/` listed the findings in six
+  orders, and ten runs printed "Categories Found" in ten. With
+  `--stream=false`, only the "Categories Found" order and the timing lines
+  change. To compare runs, use `--format json`, which lists the findings in
+  the same order on every run.
 
 - **A file the scanner cannot read is skipped silently.** A file without read
   permission in the scanned tree produces no warning, nothing on stderr and

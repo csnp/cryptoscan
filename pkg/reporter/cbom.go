@@ -45,9 +45,10 @@ type cbomReport struct {
 }
 
 type cbomMetadata struct {
-	Timestamp string         `json:"timestamp"`
-	Tools     []cbomTool     `json:"tools"`
-	Component *cbomComponent `json:"component,omitempty"`
+	Timestamp  string         `json:"timestamp"`
+	Tools      []cbomTool     `json:"tools"`
+	Component  *cbomComponent `json:"component,omitempty"`
+	Properties []cbomProperty `json:"properties,omitempty"`
 }
 
 type cbomTool struct {
@@ -270,7 +271,7 @@ func relativeLocation(scanTarget, file string) string {
 	}
 
 	rel, err := filepath.Rel(root, target)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return file
 	}
 	return filepath.ToSlash(rel)
@@ -589,17 +590,6 @@ func (r *CBOMReporter) Generate(results *scanner.Results) (string, error) {
 		}
 	}
 
-	// Add migration score summary if available
-	var summaryComponent *cbomComponent
-	if results.MigrationScore != nil {
-		summaryComponent = &cbomComponent{
-			Type:        "cryptographic-asset",
-			BOMRef:      "crypto-inventory-summary",
-			Name:        "Cryptographic Inventory Summary",
-			Description: fmt.Sprintf("Migration Readiness: %.1f%% (%s)", results.MigrationScore.Score, results.MigrationScore.Level),
-		}
-	}
-
 	report := cbomReport{
 		BOMFormat:    "CycloneDX",
 		SpecVersion:  "1.6",
@@ -614,7 +604,8 @@ func (r *CBOMReporter) Generate(results *scanner.Results) (string, error) {
 					Version: version.Get(),
 				},
 			},
-			Component: summaryComponent,
+			Component:  scannedSubject(results),
+			Properties: migrationReadiness(results.MigrationScore),
 		},
 		Components:   components,
 		Dependencies: dependencies,
@@ -626,6 +617,98 @@ func (r *CBOMReporter) Generate(results *scanner.Results) (string, error) {
 	}
 
 	return string(data), nil
+}
+
+// scannedSubject returns the component that the CBOM describes, which is what
+// was scanned: a folder, a file or a repository. A single file has the type
+// "file". The other two are an "application", the type CycloneDX asks for when
+// no more specific one fits. The component is nil when the results do not say
+// what was scanned, because it has to have a name.
+func scannedSubject(results *scanner.Results) *cbomComponent {
+	name := subjectName(results.ScanTarget, results.ScanRoot)
+	if name == "" {
+		return nil
+	}
+	kind := "application"
+	if results.TargetIsFile {
+		kind = "file"
+	}
+	return &cbomComponent{
+		Type:   kind,
+		BOMRef: "scan-target",
+		Name:   name,
+	}
+}
+
+// subjectName names a scan target: a repository by its URL without a query or
+// a fragment, which can hold more than its name, and a folder or a file by the
+// last element of its path. The rest of the path is left out for the reasons
+// given at relativeLocation. A target such as ".", "src/.." or "/" has no such
+// element, so it is named after root, the directory the scan walked, or, when
+// no root is recorded, after the directory it leads to from the working
+// directory. The name is empty when neither a target nor a root is recorded,
+// and when the working directory is needed and cannot be read.
+func subjectName(target, root string) string {
+	if scanner.IsGitURL(target) {
+		if end := strings.IndexAny(target, "?#"); end >= 0 && strings.HasPrefix(target, "http") {
+			return target[:end]
+		}
+		return target
+	}
+	if name := lastElement(target); name != "" {
+		return name
+	}
+	if root == "" {
+		root = target
+	}
+	if root == "" {
+		return ""
+	}
+	dir, err := filepath.Abs(root)
+	if err != nil {
+		return ""
+	}
+	if name := lastElement(dir); name != "" {
+		return name
+	}
+	return rootName(filepath.VolumeName(dir))
+}
+
+// lastElement returns the last element of path, or "" for a path that ends in
+// no name: an empty one, ".", "..", one that amounts to either, such as
+// "src/..", and a root directory.
+func lastElement(path string) string {
+	switch name := filepath.Base(filepath.Clean(path)); name {
+	case ".", "..", string(filepath.Separator):
+		return ""
+	default:
+		return name
+	}
+}
+
+// rootName names the root directory of a volume, as filepath.VolumeName
+// returns it. Unix has no volumes, and the name is "/". On Windows it is the
+// drive, such as "C:", or the last element of a network share, so that
+// \\server\share is "share" and the server is not shown.
+func rootName(volume string) string {
+	if name := volume[strings.LastIndexAny(volume, `\/`)+1:]; name != "" {
+		return name
+	}
+	return "/"
+}
+
+// migrationReadiness returns the migration score and its risk level as
+// properties. It returns none when the results hold no score, and none when no
+// finding was counted for it: the score is then 0 and the level CRITICAL, which
+// a reader of the CBOM would take for a result.
+func migrationReadiness(score *types.MigrationScore) []cbomProperty {
+	if score == nil || score.TotalCount == 0 {
+		return nil
+	}
+	return []cbomProperty{
+		{Name: "cryptoscan:migrationReadiness:score", Value: fmt.Sprintf("%.1f", score.Score)},
+		{Name: "cryptoscan:migrationReadiness:level", Value: score.Level},
+	}
 }
 
 // sanitizeBOMRef creates a valid BOM reference from a string
@@ -739,4 +822,10 @@ func generateUUID() string {
 	b[6] = (b[6] & 0x0f) | 0x40 // version 4
 	b[8] = (b[8] & 0x3f) | 0x80 // RFC 4122 variant
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+// cbomProperty holds something that CycloneDX has no field for.
+type cbomProperty struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }

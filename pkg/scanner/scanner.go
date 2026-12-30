@@ -379,8 +379,14 @@ type Results struct {
 	// ScanRoot is the directory finding paths were walked from, or empty for
 	// a Git URL, whose finding paths are relative to the repository root. It
 	// is used to recompute the migration score and as the directory SARIF
-	// artifact URIs are relative to, and is not written to any report.
+	// artifact URIs are relative to, and is not written to any report. Only
+	// its last element can be: a CBOM names a target such as "." after it.
 	ScanRoot string `json:"-"`
+
+	// TargetIsFile says that the target was a single file, not a directory or
+	// a repository. A CBOM gives the two different types. It is not written
+	// to the JSON report.
+	TargetIsFile bool `json:"-"`
 }
 
 // UnanalyzedFile is a file the scanner could not analyze to the end, a
@@ -594,7 +600,7 @@ func (s *Scanner) Scan() (*Results, error) {
 
 	// Handle Git URL - clone to temp directory
 	cloneRoot := ""
-	if isGitURL(target) {
+	if IsGitURL(target) {
 		clonePath, err := s.cloneRepository(target)
 		if err != nil {
 			return nil, fmt.Errorf("failed to clone repository: %w", err)
@@ -752,6 +758,7 @@ func (s *Scanner) Scan() (*Results, error) {
 		Findings:        s.findings,
 		MigrationScore:  migrationScore,
 		ScanRoot:        root,
+		TargetIsFile:    !info.IsDir(),
 		FilesScanned:    s.stats.filesScanned,
 		LinesScanned:    s.stats.linesScanned,
 		BytesScanned:    s.stats.bytesScanned,
@@ -2298,7 +2305,9 @@ func (s *Scanner) generateInsights() []Insight {
 	return insights
 }
 
-func isGitURL(s string) bool {
+// IsGitURL reports whether s, given as a scan target, is the URL of a Git
+// repository, which the scanner clones, rather than a local path.
+func IsGitURL(s string) bool {
 	return strings.HasPrefix(s, "http://") ||
 		strings.HasPrefix(s, "https://") ||
 		strings.HasPrefix(s, "git@")

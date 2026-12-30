@@ -268,6 +268,29 @@ All notable changes to CryptoScan are recorded here. This project follows
   finding with the level of the first one, which on `crypto-samples` gave 80
   to all 15 occurrences; RSA findings with no recorded size now carry no
   level. [CBOM fields](docs/cbom-fields.md) lists each field as it is now.
+- **A CBOM names what was scanned in `metadata.component`.** CycloneDX defines
+  that field as the component the BOM describes. Releases 1.1.0 to 1.5.0 wrote
+  a summary of the result there, a `cryptographic-asset` named
+  `Cryptographic Inventory Summary` with a description such as
+  `Migration Readiness: 37.5% (CRITICAL)`. `--format cbom` and
+  `cryptoscan cbom` now write a component with the `bom-ref` `scan-target`, of
+  type `file` for a single file and `application` for a folder or a
+  repository. Its name is the last element of the path to the scanned folder
+  or file, the folder's own name for a target such as `.`, or the repository's
+  URL without the user name, password, query and fragment in it. The rest of
+  the path is not written, since a CBOM is shared and the path shows how the
+  machine that ran the scan is laid out. The score and its risk level are now
+  two entries of `metadata.properties`: `cryptoscan:migrationReadiness:score`,
+  with a value such as `37.5`, and `cryptoscan:migrationReadiness:level`, with
+  a value such as `CRITICAL`. A scan that found nothing to score writes
+  neither. Upgrading: a program that read the score from
+  `metadata.component.description` has to take it from the `value` of the
+  `metadata.properties` entry whose `name` is
+  `cryptoscan:migrationReadiness:score`, and the level from the one named
+  `cryptoscan:migrationReadiness:level`.
+- **A CBOM gives a location from the scanned folder for a name that starts
+  with two dots.** Findings in a file such as `..keys.py`, or below a folder
+  such as `..conf`, had the full path in `evidence.occurrences[].location`.
 - **The text report.** The footer no longer ends with the CSNP mission
   statement. A file with one finding reads `(1 finding)` in the TOP PRIORITY
   FILES rows and in the `--group-by file` headers, where it read

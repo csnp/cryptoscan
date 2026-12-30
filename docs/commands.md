@@ -79,7 +79,7 @@ How these flags are used in a pipeline is in [CI/CD integration](ci.md). The `.c
 
   When `CRYPTOSCAN_GIT_PASSWORD` is set, CryptoScan gives git a credential helper that reads the two values from the environment, so neither value is on the command line of `cryptoscan`, of `git` or of the helper, or in the clone's `.git/config`. git offers the password only to the host and port in the URL, so a redirect to another one does not receive it, and the credential helpers in your git configuration are not run for the clone, so they neither supply a credential nor save this one. For a URL that starts with `http://`, the variables are not used, so the password is not sent over a connection that is not encrypted. They are also not used when the URL's host is anything other than a host name made of ASCII letters, digits, dots and dashes, or an IPv6 address in brackets with no zone, such as `[2001:db8::1]`, either one with or without a port number. The host is part of the name of the git setting for the helper, and a character such as `=` in it would change which setting git reads.
 
-A user name and password written into the URL itself are on the command line of `cryptoscan` and of the `git clone` it runs, where other users of the machine can read them in the process list while the scan runs. git also writes the URL, with them, into the `.git/config` file of the temporary clone, which stays on disk if the scan is stopped before it removes the clone. The JSON report's `scanTarget` and the text and `pqc` reports name the repository without them.
+A user name and password written into the URL itself are on the command line of `cryptoscan` and of the `git clone` it runs, where other users of the machine can read them in the process list while the scan runs. git also writes the URL, with them, into the `.git/config` file of the temporary clone, which stays on disk if the scan is stopped before it removes the clone. The JSON report's `scanTarget`, a CBOM's `metadata.component` and the text and `pqc` reports name the repository without them.
 
 ## Exit codes
 
@@ -111,6 +111,8 @@ Flags:
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
 ```
+
+A CBOM is named after the folder that was scanned, so scan the project's own folder: `cryptoscan cbom src` writes a CBOM for `src`.
 
 ```
 cryptoscan gate [path or URL] [flags]
@@ -247,22 +249,31 @@ CryptoScan writes the CBOM as a CycloneDX 1.6 document, with each algorithm as a
 - **Migration Planning**: Identifies exactly what needs to change for post-quantum readiness
 - **Audit Trail**: Documented evidence of cryptographic posture for security assessments
 
-What `cryptoscan scan . --format cbom --pretty` wrote in `crypto-samples/`, built from the v1.4.0 tag on 2026-10-16, trimmed (the `...` lines mark elided output):
+What `cryptoscan scan . --format cbom --pretty` wrote in `crypto-samples/`, built from the source after the v1.5.0 tag on 2026-12-26, trimmed (the `...` lines mark elided output). Releases 1.1.0 to 1.5.0 write the migration readiness score in `component` and have no `properties`:
 
 ```json
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3d1c7229-4f1c-4310-9f26-21c11e9c1bd2",
+  "serialNumber": "urn:uuid:56d703d6-d7c5-4129-963c-361ad1b0af9b",
   "version": 1,
   "metadata": {
     ...
     "component": {
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto-inventory-summary",
-      "name": "Cryptographic Inventory Summary",
-      "description": "Migration Readiness: 37.5% (CRITICAL)"
-    }
+      "type": "application",
+      "bom-ref": "scan-target",
+      "name": "crypto-samples"
+    },
+    "properties": [
+      {
+        "name": "cryptoscan:migrationReadiness:score",
+        "value": "37.5"
+      },
+      {
+        "name": "cryptoscan:migrationReadiness:level",
+        "value": "CRITICAL"
+      }
+    ]
   },
   "components": [
     {

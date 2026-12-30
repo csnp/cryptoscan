@@ -137,8 +137,16 @@ them.
 The files that a scan of a directory leaves out for their names are counted in
 the same places, as in
 `3 files were not scanned because of their kind (documentation or text: 1, binary file: 1, lock file: 1).`,
-and JSON output carries the counts under `skippedKinds`. They do not change the
-exit code. Pass `--include-docs` to scan documentation and text files.
+and JSON output carries the counts under `skippedKinds`. The code in `docs`,
+`doc`, `documentation` and `wiki` folders is among them, for `gate` too, and the
+report names these folders, as in
+`Of the documentation or text files, 3 are in documentation folders: docs (2), src/wiki (1).`
+None of this changes the exit code. Pass `--include-docs` to scan documentation
+and text files: `gate` then fails on a weak cipher in `docs/app.py`, while a page such as
+`docs/guide.md` is rated MEDIUM at most. That includes a private key in a page,
+which `gate` passes unless you add `--fail-on medium`.
+[Which files count as pages](how-it-works.md#files-that-are-not-scanned)
+is listed there.
 
 When a scan reads no file, every format says
 `Nothing was checked: no files were scanned under <target>`: the text report in

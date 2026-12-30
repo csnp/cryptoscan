@@ -43,7 +43,7 @@ func writeLeftOutByNameNotice(w io.Writer, format string, results *scanner.Resul
 			fmt.Fprintf(w, "cryptoscan: %s\n", strings.TrimSpace(summary+" "+hint))
 		}
 	}
-	say(reporter.SkippedKindsSummary(results.SkippedKinds), reporter.SkippedKindsHint(results.SkippedKinds))
+	say(reporter.LeftOutByKind(results))
 	if results.FilesScanned == 0 {
 		say(reporter.ConfigKeptOut(results.Config), "")
 	}

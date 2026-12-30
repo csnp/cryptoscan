@@ -6,6 +6,9 @@ package scanner
 import (
 	"slices"
 	"sort"
+	"strings"
+
+	"github.com/csnp/cryptoscan/pkg/analyzer"
 )
 
 // The kinds of file that the scanner leaves out by name, beside binaryKind and
@@ -53,6 +56,32 @@ func (s *Scanner) countKind(path, kind string) {
 		s.kinds = make(map[string]int)
 	}
 	s.kinds[kind]++
+	if dir := analyzer.DocumentationDir(s.relPath(path)); kind == documentationKind && dir != "" {
+		if s.docsDirs == nil {
+			s.docsDirs = make(map[string]int)
+		}
+		s.docsDirs[strings.TrimPrefix(dir, "/")]++
+	}
+}
+
+// DocumentationDirectory is a directory named docs, doc, documentation or wiki
+// in the scanned directory, with the number of files in it that were left out
+// as documentation. Path is relative to the scan root and slash-separated. A
+// directory inside another one is counted with the outer one.
+type DocumentationDirectory struct {
+	Path  string `json:"path"`
+	Files int    `json:"files"`
+}
+
+// skippedDocumentation returns what Results.SkippedDocumentationDirs reports,
+// in path order.
+func (s *Scanner) skippedDocumentation() []DocumentationDirectory {
+	dirs := make([]DocumentationDirectory, 0, len(s.docsDirs))
+	for path, files := range s.docsDirs {
+		dirs = append(dirs, DocumentationDirectory{Path: path, Files: files})
+	}
+	sort.Slice(dirs, func(i, j int) bool { return dirs[i].Path < dirs[j].Path })
+	return dirs
 }
 
 // patternKind returns the kind of a file that only a default pattern leaves

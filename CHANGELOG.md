@@ -147,8 +147,19 @@ All notable changes to CryptoScan are recorded here. This project follows
   file that `--include`, `--exclude` or `--max-depth` leaves out is not counted,
   and a minified file such as `app.min.js` that `--exclude` names is no longer
   listed under `skippedFiles`. The counts do not change the exit code.
+- **The folders `docs`, `doc`, `documentation` and `wiki` are named when
+  documentation, text or code in them was left out.** No scan reads the code in
+  them by default, `gate` included, and no report said so. The sentence with the counts now goes on, for
+  example,
+  `Of the documentation or text files, 3 are in documentation folders: docs (2), src/wiki (1).`
+  When only one file was left out, it reads
+  `It is in a documentation folder: docs.` The JSON output of `scan` and `gate`
+  lists them under `skippedDocumentationDirs`, with `path` and `files`. The exit code
+  does not change.
   [How CryptoScan works](docs/how-it-works.md#files-that-are-not-scanned)
   lists the names.
+- **`--include-skipped` reads the files in a folder that is named like a lock
+  file.** Code such as `x.lock/in.py` stayed out of the scan with the flag too.
 - **`--include-docs` scans documentation, and shows findings that were dropped
   without a word.** `scan`, `gate`, `cbom` and `pqc` take it, and with it they
   read the documentation and text files that a scan leaves out, such as
@@ -160,9 +171,14 @@ All notable changes to CryptoScan are recorded here. This project follows
   say, for example,
   `2 findings withheld because the file or folder is named as documentation, such as api-docs.`
   and `Show them with --include-docs.`; the formats other than text print it on
-  stderr, and the JSON output of `scan` and `gate` carries the number as
+  stderr, SARIF output also has it as a note, and the JSON output of `scan` and `gate` carries the number as
   `documentationSuppressedCount` in `summary`. The name of the scan target
-  itself no longer withholds anything. When the target of `gate` is a
+  itself no longer withholds anything. Source code, build scripts and settings
+  files in a `docs` folder, such as `docs/app.py`, `docs/Jenkinsfile` and
+  `docs/nginx.conf`, are rated as they are anywhere else, so
+  `gate --include-docs` fails on a weak cipher in them. A page, such as
+  `docs/guide.md`, is rated MEDIUM at most, also for a private key in it. When
+  the target of `gate` is a
   documentation file, the report names the flag as the next step. Upgrading:
   `scan` and `gate` on one file named like `sign_docs.py` dropped the findings
   in it and exited 0. They now report them, and exit as for any other file.

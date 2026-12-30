@@ -52,20 +52,24 @@ What a scan leaves out because of a file's name is counted, and
 `--include-docs` brings documentation back:
 
 ```bash
-e=$(mktemp -d); mkdir $e/api-docs
+e=$(mktemp -d); mkdir $e/api-docs $e/docs
 printf 'print("hello")\n'                        > $e/app.py
 printf '# A made-up project\n'                   > $e/README.md
 printf '{}\n'                                    > $e/flake.lock
 printf 'return hashlib.md5(data).hexdigest()\n'  > $e/api-docs/sign.py
+printf 'return hashlib.md5(data).hexdigest()\n'  > $e/docs/sign.py
 /tmp/cryptoscan scan $e
 /tmp/cryptoscan scan $e --include-docs
 ```
 
-- [ ] The first report has no finding. It counts 2 files not scanned because of
-      their kind (documentation or text: 1, lock file: 1) and 1 finding withheld
+- [ ] The first report has no finding. It counts 3 files not scanned because of
+      their kind (documentation or text: 2, lock file: 1), says that 1 of them
+      is in a documentation folder, docs, and counts 1 finding withheld
       because the file or folder is named as documentation.
-- [ ] The second report shows the MD5 finding in `api-docs/sign.py`, and counts
-      the lock file only.
+- [ ] `/tmp/cryptoscan scan $e --format sarif 2>/dev/null` has a note that
+      1 finding was withheld.
+- [ ] The second report shows the MD5 finding in `api-docs/sign.py` and the one
+      in `docs/sign.py`, both CRITICAL, and counts the lock file only.
 
 ## 4. Suppression comments
 

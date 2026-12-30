@@ -60,6 +60,8 @@ type sarifInvocationProperties struct {
 	ConfigFile   *scanner.ConfigReport       `json:"configFile,omitempty"`
 	Skipped      *scanner.SkippedDirectories `json:"skipped,omitempty"`
 	SkippedKinds []scanner.SkippedKind       `json:"skippedKinds,omitempty"`
+
+	SkippedDocumentationDirs []scanner.DocumentationDirectory `json:"skippedDocumentationDirs,omitempty"`
 }
 
 type sarifTool struct {
@@ -386,13 +388,18 @@ func (r *SARIFReporter) Generate(results *scanner.Results) (string, error) {
 				Message: sarifMessage{Text: note},
 			})
 		}
-		if invocations[0].Properties == nil {
+		skipped := results.Skipped
+		skippedDirs := skipped.Files > 0 || len(skipped.Uncounted) > 0
+		if invocations[0].Properties == nil && (skippedDirs || len(results.SkippedKinds) > 0) {
 			invocations[0].Properties = &sarifInvocationProperties{}
 		}
-		if skipped := results.Skipped; skipped.Files > 0 || len(skipped.Uncounted) > 0 {
+		if skippedDirs {
 			invocations[0].Properties.Skipped = &skipped
 		}
-		invocations[0].Properties.SkippedKinds = results.SkippedKinds
+		if len(results.SkippedKinds) > 0 {
+			invocations[0].Properties.SkippedKinds = results.SkippedKinds
+			invocations[0].Properties.SkippedDocumentationDirs = results.SkippedDocumentationDirs
+		}
 	}
 
 	report := sarifReport{

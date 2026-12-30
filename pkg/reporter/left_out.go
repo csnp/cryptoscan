@@ -42,6 +42,54 @@ func SkippedKindsSummary(kinds []scanner.SkippedKind) string {
 		countOf(total, "file", "files"), verb, whose, strings.Join(counts, ", "))
 }
 
+// DocumentationDirsSummary names the documentation directories that hold some
+// of the files SkippedKindsSummary counts as documentation or text, with the
+// number of these in each. An image in such a directory is not one of them. It
+// is "" when there are none, and stops at the number of skipped files the text
+// report names.
+func DocumentationDirsSummary(dirs []scanner.DocumentationDirectory, kinds []scanner.SkippedKind) string {
+	if len(dirs) == 0 {
+		return ""
+	}
+	inDirs, all := 0, 0
+	for _, d := range dirs {
+		inDirs += d.Files
+	}
+	for _, k := range kinds {
+		all += k.Files
+	}
+	if all == 1 {
+		return "It is in a documentation folder: " + dirs[0].Path + "."
+	}
+	var names []string
+	for _, d := range dirs[:min(len(dirs), maxSkippedListed)] {
+		names = append(names, fmt.Sprintf("%s (%d)", d.Path, d.Files))
+	}
+	list := strings.Join(names, ", ")
+	if more := len(dirs) - maxSkippedListed; more > 0 {
+		list += fmt.Sprintf(" and %d more", more)
+	}
+	verb, where := "are", "documentation folders"
+	if inDirs == 1 {
+		verb = "is"
+	}
+	if len(dirs) == 1 {
+		where = "a documentation folder"
+	}
+	return fmt.Sprintf("Of the documentation or text files, %d %s in %s: %s.", inDirs, verb, where, list)
+}
+
+// LeftOutByKind is what every report says of the files left out because of
+// their kind: how many there are, the documentation folders that hold some of
+// them, and the flag that scans documentation. Both are "" when there are none.
+func LeftOutByKind(results *scanner.Results) (summary, hint string) {
+	summary = SkippedKindsSummary(results.SkippedKinds)
+	if dirs := DocumentationDirsSummary(results.SkippedDocumentationDirs, results.SkippedKinds); dirs != "" {
+		summary += " " + dirs
+	}
+	return summary, SkippedKindsHint(results.SkippedKinds)
+}
+
 // SkippedKindsHint is IncludeDocsHint when documentation is among kinds, and ""
 // when it is not: no flag scans the files of another kind.
 func SkippedKindsHint(kinds []scanner.SkippedKind) string {
@@ -90,7 +138,8 @@ func ConfigKeptOut(c *scanner.ConfigReport) string {
 
 // leftOutNotes returns the notes of a SARIF report on what the default rules
 // left out, a sentence or two for each: the directories, those of them that
-// could not be counted, and the files of each kind.
+// could not be counted, the files of each kind, and the findings withheld
+// because of the path of their file.
 func leftOutNotes(results *scanner.Results) []string {
 	var notes []string
 	if results.Skipped.Files > 0 {
@@ -99,8 +148,11 @@ func leftOutNotes(results *scanner.Results) []string {
 	if dirs := results.Skipped.Uncounted; len(dirs) > 0 {
 		notes = append(notes, UncountedDirectoriesSummary(dirs))
 	}
-	if summary := SkippedKindsSummary(results.SkippedKinds); summary != "" {
-		notes = append(notes, strings.TrimSpace(summary+" "+SkippedKindsHint(results.SkippedKinds)))
+	if summary, hint := LeftOutByKind(results); summary != "" {
+		notes = append(notes, strings.TrimSpace(summary+" "+hint))
+	}
+	if n := results.Summary.DocumentationSuppressed; n > 0 {
+		notes = append(notes, DocumentationSummary(n)+" "+ShowDocsHint)
 	}
 	return notes
 }

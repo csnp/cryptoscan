@@ -100,8 +100,8 @@ func (r *TextReporter) leftOut(results *scanner.Results) string {
 	if dirs := results.Skipped.Uncounted; len(dirs) > 0 {
 		r.writeLeftOut(&b, UncountedDirectoriesSummary(dirs), "")
 	}
-	if summary := SkippedKindsSummary(results.SkippedKinds); summary != "" {
-		r.writeLeftOut(&b, summary, SkippedKindsHint(results.SkippedKinds))
+	if summary, hint := LeftOutByKind(results); summary != "" {
+		r.writeLeftOut(&b, summary, hint)
 	}
 	return b.String()
 }

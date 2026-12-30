@@ -42,7 +42,7 @@ row. Use `--exclude` to skip those paths.
 
 Library imports, SHA-2 findings, and AES findings at INFO severity other than AES-GCM and AES-ECB are also left out of the default report; the report classes SHA-2 and AES as PARTIAL, weakened but not broken by a quantum computer. `--include-imports`, `--include-quantum-safe` and `--include-narrative` bring each group back, and `--verbose` brings back all three.
 
-Findings are also withheld when the name of their file, or of a directory it is in, holds `-docs`, `_docs`, `-documentation` or `_documentation`, as in `api-docs/app.py`, and when a certificate or key file is in a directory named `docs` or `documentation`. The scan summary says how many, the JSON output of `scan` and `gate` carries the number as `documentationSuppressedCount` in `summary`, and `--include-docs` shows them. A match that another setting leaves out as well is not in that number. The name of the scan target itself withholds nothing: `cryptoscan gate sign_docs.py` reports what it finds in that file. Findings in a dependency manifest, and a certificate with a publicly compromised or distrusted key, are reported whatever their path is.
+Findings are also withheld when the name of their file, or of a directory it is in, holds `-docs`, `_docs`, `-documentation` or `_documentation`, as in `api-docs/app.py`, and when a certificate or key file is in a directory named `docs` or `documentation`. The scan summary says how many, the JSON output of `scan` and `gate` carries the number as `documentationSuppressedCount` in `summary`, and `--include-docs` shows them. SARIF output has the sentence as a note in `invocations[].toolConfigurationNotifications`. CSV and CBOM output and `pqc --format json` do not carry it: for these it is on stderr only, so keep stderr when you keep such a report. A match that another setting leaves out as well is not in that number. The name of the scan target itself withholds nothing: `cryptoscan gate sign_docs.py` reports what it finds in that file. Findings in a dependency manifest, and a certificate with a publicly compromised or distrusted key, are reported whatever their path is.
 
 ### Directories left out by default
 
@@ -69,7 +69,7 @@ The JSON output of `scan` and `gate` carries the count under `skipped`: the numb
 
 `--include-skipped`, which `scan`, `gate`, `cbom` and `pqc` take, scans these directories. `--exclude` patterns, the config file's `ignore.files` and `--max-depth` still apply, and so do the default patterns that name files, such as `*.lock`. When the target is a repository URL, the `.git` directory of the clone the scan makes is neither counted nor scanned, since the clone creates it.
 
-Code under `docs`, `doc`, `documentation` and `wiki` directories is classified as documentation and is not read, with or without `--include-skipped`. `--include-docs` reads it.
+Code under `docs`, `doc`, `documentation` and `wiki` directories is classified as documentation and is not read, with or without `--include-skipped`. `--include-docs` reads it. When files in these directories were left out, the report names the directories ([below](#files-that-are-not-scanned)).
 
 ### Files that are not scanned
 
@@ -95,11 +95,24 @@ The text report and the `pqc` text view count the files of the first six kinds, 
   Scan documentation with --include-docs.
 ```
 
-The JSON output of `scan` and `gate` carries the counts under `skippedKinds`. SARIF output adds the two sentences as a note in the run's `invocations[].toolConfigurationNotifications` and the counts as `skippedKinds` in the invocation's `properties`, and JSON, SARIF, CSV and CBOM output print the sentences on stderr. Files of the last two kinds are named one by one instead ([exit code control](ci.md#exit-code-control)). None of this changes the exit code. When such a file is itself the scan target, nothing else was checked, so it counts as not analyzed and `gate` exits 1.
+When some of the documentation is in a `docs`, `doc`, `documentation` or `wiki` directory, a sentence between these two names the directories with the number of these files in each, as in `Of the documentation or text files, 3 are in documentation folders: docs (2), src/wiki (1).` When only one file was left out, it reads `It is in a documentation folder: docs.` A directory inside another one is counted with the outer one, and after ten the report counts the rest.
+
+The JSON output of `scan` and `gate` carries the counts under `skippedKinds`, and every such directory under `skippedDocumentationDirs`. SARIF output adds the sentences as a note in the run's `invocations[].toolConfigurationNotifications` and the same two lists in the invocation's `properties`, and JSON, SARIF, CSV and CBOM output print the sentences on stderr. Files of the last two kinds are named one by one instead ([exit code control](ci.md#exit-code-control)). None of this changes the exit code. When such a file is itself the scan target, nothing else was checked, so it counts as not analyzed and `gate` exits 1.
 
 A file that `--include`, `--exclude` or `--max-depth` leaves out is not counted, and the files that only the config file's `ignore.files` keeps out are counted beside the [config file's name](configuration.md#configuration-file).
 
-`--include-docs`, which `scan`, `gate`, `cbom` and `pqc` take, scans documentation and text files. A finding in one, other than a compromised or distrusted key, is rated two severity levels lower than the same finding in code, with INFO as the lowest. No flag scans the files of another kind.
+`--include-docs`, which `scan`, `gate`, `cbom` and `pqc` take, scans documentation and text files. A finding in a page of text, other than a compromised or distrusted key, is rated two severity levels lower than the same finding in code, so MEDIUM is the highest and INFO the lowest. These files in a `docs`, `doc`, `documentation` or `wiki` directory are no pages, and are rated as they are in any other directory:
+
+- source code, such as `docs/app.py`
+- build and deployment scripts, such as `docs/Jenkinsfile`, `docs/Vagrantfile` and `docs/Dockerfile.dev`
+- a program without an ending whose name starts with a small letter, such as `docs/build-example`
+- settings files: `*.conf`, `*.cnf`, `*.cfg`, `*.ini`, `*.properties`, `*.config` and `*.env`
+
+Every other file there, except certificates, keys and dependency manifests, is rated as a page. That goes for HTML, YAML, JSON, XML, TOML, CSS and SVG files, for `*.mdx`, `*.j2` and `*.tpl`, and for a name such as `INSTALL` or `meson.build`, also where the file holds a script.
+
+A private key pasted into a page is rated MEDIUM too. `cryptoscan gate --include-docs` fails on HIGH and above by default, so it passes that key. Add `--fail-on medium` to fail on it.
+
+No flag scans the files of another kind.
 
 ## Detection coverage
 

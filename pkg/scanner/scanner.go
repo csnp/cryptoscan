@@ -384,6 +384,11 @@ type Results struct {
 	// counted. JSON always carries it as an array.
 	SkippedKinds []SkippedKind `json:"skippedKinds"`
 
+	// SkippedDocumentationDirs names the directories that hold documentation
+	// counted in SkippedKinds, so that a reader sees that code in them was
+	// not read. JSON always carries it as an array.
+	SkippedDocumentationDirs []DocumentationDirectory `json:"skippedDocumentationDirs"`
+
 	// DocumentationWithheld holds what is kept of the findings that Summary
 	// counts under DocumentationSuppressed, so that the command that ran can
 	// check them against a baseline. It is not part of the JSON report.
@@ -576,10 +581,12 @@ type Scanner struct {
 	documentationWithheld []WithheldFinding
 
 	// unanalyzed and skipped hold what Results.UnanalyzedFiles and
-	// Results.SkippedFiles list, and kinds what Results.SkippedKinds counts.
+	// Results.SkippedFiles list, kinds what Results.SkippedKinds counts, and
+	// docsDirs the documentation among them by its directory.
 	unanalyzed []UnanalyzedFile
 	skipped    []SkippedFile
 	kinds      map[string]int
+	docsDirs   map[string]int
 
 	// dependencyDirs holds the node_modules directories the walk did not
 	// enter, relative to the scan root.
@@ -804,6 +811,8 @@ func (s *Scanner) Scan() (*Results, error) {
 		Skipped:               skippedDirs,
 		SkippedKinds:          s.skippedKinds(),
 		DocumentationWithheld: s.withheldDocumentation(cloneRoot),
+
+		SkippedDocumentationDirs: s.skippedDocumentation(),
 	}
 
 	results.Summary = s.calculateSummary()
@@ -1104,9 +1113,14 @@ func (s *Scanner) relPath(path string) string {
 
 // analyzeFile classifies a file by its scan-relative path, so that the
 // documentation, test, vendor and generated rules see only directories inside
-// the target. The returned context keeps the real path.
+// the target. With IncludeDocs, source code in a documentation directory is
+// rated as code. The returned context keeps the real path.
 func (s *Scanner) analyzeFile(path string) *analyzer.FileContext {
-	ctx := analyzer.Analyze(s.relPath(path))
+	analyze := analyzer.Analyze
+	if s.config.IncludeDocs {
+		analyze = analyzer.AnalyzeInDocumentation
+	}
+	ctx := analyze(s.relPath(path))
 	ctx.Path = path
 	return ctx
 }

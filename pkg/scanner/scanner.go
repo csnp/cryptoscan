@@ -25,6 +25,7 @@ import (
 	"github.com/csnp/cryptoscan/pkg/analyzer"
 	"github.com/csnp/cryptoscan/pkg/config"
 	"github.com/csnp/cryptoscan/pkg/patterns"
+	"github.com/csnp/cryptoscan/pkg/strength"
 	"github.com/csnp/cryptoscan/pkg/types"
 	"github.com/csnp/cryptoscan/pkg/version"
 )
@@ -1649,6 +1650,8 @@ func (s *Scanner) scanFile(path string) error {
 
 			// Add the source lines around the match, as many as the config asks for
 			m.SourceContext = s.extractSourceContext(allLines, lineNum, s.config.ContextLines)
+
+			m.ParameterSet = strength.ParameterSet(m.Algorithm, m.Match, line)
 
 			// Apply severity filter
 			if m.Severity < s.config.MinSeverity {

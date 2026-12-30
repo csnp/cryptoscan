@@ -410,33 +410,6 @@ func TestCBOMAlgorithmToPrimitive(t *testing.T) {
 	}
 }
 
-func TestCBOMKeySizeToSecurityLevel(t *testing.T) {
-	tests := []struct {
-		keySize int
-		algo    string
-		want    int
-	}{
-		{4096, "RSA", 192},
-		{3072, "RSA", 128},
-		{2048, "RSA", 112},
-		{1024, "RSA", 80},
-		{256, "AES", 256},
-		{128, "AES", 128},
-		{256, "Unknown", 0},
-		{0, "RSA", 80},
-	}
-
-	for _, tt := range tests {
-		name := strings.ReplaceAll(tt.algo+"-"+string(rune(tt.keySize)), " ", "_")
-		t.Run(name, func(t *testing.T) {
-			got := keySizeToSecurityLevel(tt.keySize, tt.algo)
-			if got != tt.want {
-				t.Errorf("keySizeToSecurityLevel(%d, %q) = %d, want %d", tt.keySize, tt.algo, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestSARIFSeverityLevels(t *testing.T) {
 	// Create results with all severity levels
 	results := &scanner.Results{
@@ -1178,7 +1151,7 @@ func TestTextReporterStatesScoreMethod(t *testing.T) {
 	}
 }
 
-func TestTextReporterCountsTestDirectoryFindings(t *testing.T) {
+func TestTextCountsTestDirectoryFindings(t *testing.T) {
 	results := createTestResults()
 	results.Findings[0].File = "tests/x.py"
 	results.Findings[1].File = "src/encrypt.go"

@@ -69,11 +69,12 @@ const (
 	PrimitivePKE          AlgorithmPrimitive = "pke" // Public Key Encryption
 )
 
-// SecurityLevel contains classical and quantum security information
+// SecurityLevel is the strength a standard gives an algorithm. A finding has
+// one only when there is such a value; package strength has the values and
+// their sources.
 type SecurityLevel struct {
-	ClassicalBits       int `json:"classicalBits,omitempty"`       // Classical security in bits
-	NISTQuantumLevel    int `json:"nistQuantumLevel,omitempty"`    // NIST PQC level (1-5, 0 if not PQC)
-	QuantumSecurityBits int `json:"quantumSecurityBits,omitempty"` // Security bits against quantum (Grover)
+	ClassicalBits    int `json:"classicalBits,omitempty"` // Classical strength in bits, left out when the standard gives no number
+	NISTQuantumLevel int `json:"nistQuantumLevel"`        // NIST security strength category, 1 to 5, or 0 when the algorithm meets none
 }
 
 // QRAMMMapping contains QRAMM framework mapping information
@@ -194,7 +195,8 @@ type Finding struct {
 	Algorithm       string             `json:"algorithm,omitempty"`
 	Primitive       AlgorithmPrimitive `json:"primitive,omitempty"` // Algorithm primitive type
 	KeySize         int                `json:"keySize,omitempty"`
-	SecurityLevel   *SecurityLevel     `json:"securityLevel,omitempty"`   // Classical and quantum security
+	ParameterSet    string             `json:"parameterSet,omitempty"`    // Parameter set or AES key length the line names, such as ML-KEM-1024 or AES-256
+	SecurityLevel   *SecurityLevel     `json:"securityLevel,omitempty"`   // Strength a standard gives the algorithm
 	MigrationStatus MigrationStatus    `json:"migrationStatus,omitempty"` // Quantum migration status
 	QRAMMMapping    *QRAMMMapping      `json:"qrammMapping,omitempty"`    // QRAMM framework mapping
 	OID             string             `json:"oid,omitempty"`             // Algorithm OID for CBOM

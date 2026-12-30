@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/csnp/cryptoscan/pkg/strength"
 	"github.com/csnp/cryptoscan/pkg/types"
 )
 
@@ -67,7 +68,7 @@ func CalculateMigrationScoreForRoot(findings []types.Finding, root string) *type
 		f.Primitive = GetAlgorithmPrimitive(f.Algorithm, f.Category)
 
 		// Assign security level
-		f.SecurityLevel = GetSecurityLevel(f.Algorithm, f.KeySize)
+		f.SecurityLevel = GetSecurityLevel(f)
 
 		// Assign OID if available
 		if oid, ok := types.AlgorithmOIDs[f.Algorithm]; ok {
@@ -376,159 +377,14 @@ func GetAlgorithmPrimitive(algorithm, category string) types.AlgorithmPrimitive 
 	return ""
 }
 
-// GetSecurityLevel returns the security level for an algorithm
-func GetSecurityLevel(algorithm string, keySize int) *types.SecurityLevel {
-	level := &types.SecurityLevel{}
-	algo := strings.ToUpper(algorithm)
-
-	// PQC algorithms with NIST levels
-	switch {
-	case strings.Contains(algo, "ML-KEM-512"), strings.Contains(algo, "KYBER512"):
-		level.NISTQuantumLevel = 1
-		level.ClassicalBits = 128
-		level.QuantumSecurityBits = 128
-	case strings.Contains(algo, "ML-KEM-768"), strings.Contains(algo, "KYBER768"):
-		level.NISTQuantumLevel = 3
-		level.ClassicalBits = 192
-		level.QuantumSecurityBits = 192
-	case strings.Contains(algo, "ML-KEM-1024"), strings.Contains(algo, "KYBER1024"):
-		level.NISTQuantumLevel = 5
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 256
-	case strings.Contains(algo, "ML-DSA-44"), strings.Contains(algo, "DILITHIUM2"):
-		level.NISTQuantumLevel = 2
-		level.ClassicalBits = 128
-		level.QuantumSecurityBits = 128
-	case strings.Contains(algo, "ML-DSA-65"), strings.Contains(algo, "DILITHIUM3"):
-		level.NISTQuantumLevel = 3
-		level.ClassicalBits = 192
-		level.QuantumSecurityBits = 192
-	case strings.Contains(algo, "ML-DSA-87"), strings.Contains(algo, "DILITHIUM5"):
-		level.NISTQuantumLevel = 5
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 256
-	case strings.Contains(algo, "SLH-DSA-128"), strings.Contains(algo, "SPHINCS-128"):
-		level.NISTQuantumLevel = 1
-		level.ClassicalBits = 128
-		level.QuantumSecurityBits = 128
-	case strings.Contains(algo, "SLH-DSA-192"), strings.Contains(algo, "SPHINCS-192"):
-		level.NISTQuantumLevel = 3
-		level.ClassicalBits = 192
-		level.QuantumSecurityBits = 192
-	case strings.Contains(algo, "SLH-DSA-256"), strings.Contains(algo, "SPHINCS-256"):
-		level.NISTQuantumLevel = 5
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 256
-	}
-
-	// If already set, return
-	if level.NISTQuantumLevel > 0 {
-		return level
-	}
-
-	// Classical algorithms
-	switch {
-	case strings.Contains(algo, "RSA"):
-		if keySize >= 4096 {
-			level.ClassicalBits = 152
-		} else if keySize >= 3072 {
-			level.ClassicalBits = 128
-		} else if keySize >= 2048 {
-			level.ClassicalBits = 112
-		} else if keySize >= 1024 {
-			level.ClassicalBits = 80
-		}
-		level.QuantumSecurityBits = 0 // Broken by Shor's
-
-	case strings.Contains(algo, "AES"):
-		if keySize > 0 {
-			level.ClassicalBits = keySize
-			level.QuantumSecurityBits = keySize / 2 // Grover's algorithm
-		} else if strings.Contains(algo, "256") {
-			level.ClassicalBits = 256
-			level.QuantumSecurityBits = 128
-		} else if strings.Contains(algo, "192") {
-			level.ClassicalBits = 192
-			level.QuantumSecurityBits = 96
-		} else if strings.Contains(algo, "128") {
-			level.ClassicalBits = 128
-			level.QuantumSecurityBits = 64
-		}
-
-	case strings.Contains(algo, "SHA-256"), strings.Contains(algo, "SHA256"):
-		level.ClassicalBits = 128      // Collision resistance
-		level.QuantumSecurityBits = 85 // Grover for collision
-
-	case strings.Contains(algo, "SHA-384"), strings.Contains(algo, "SHA384"):
-		level.ClassicalBits = 192
-		level.QuantumSecurityBits = 128
-
-	case strings.Contains(algo, "SHA-512"), strings.Contains(algo, "SHA512"):
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 170
-
-	case strings.Contains(algo, "SHA3-256"):
-		level.ClassicalBits = 128
-		level.QuantumSecurityBits = 128
-
-	case strings.Contains(algo, "SHA3-384"):
-		level.ClassicalBits = 192
-		level.QuantumSecurityBits = 192
-
-	case strings.Contains(algo, "SHA3-512"):
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 256
-
-	case strings.Contains(algo, "SHAKE256"):
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 256
-
-	case strings.Contains(algo, "KMAC-256"), strings.Contains(algo, "KMAC256"):
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 256
-
-	case strings.Contains(algo, "CHACHA20"):
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 128
-
-	case strings.Contains(algo, "ED25519"), strings.Contains(algo, "X25519"):
-		level.ClassicalBits = 128
-		level.QuantumSecurityBits = 0 // Broken by Shor's
-
-	case strings.Contains(algo, "P-256"), strings.Contains(algo, "SECP256"):
-		level.ClassicalBits = 128
-		level.QuantumSecurityBits = 0
-
-	case strings.Contains(algo, "P-384"), strings.Contains(algo, "SECP384"):
-		level.ClassicalBits = 192
-		level.QuantumSecurityBits = 0
-
-	case strings.Contains(algo, "P-521"), strings.Contains(algo, "SECP521"):
-		level.ClassicalBits = 256
-		level.QuantumSecurityBits = 0
-
-	case strings.Contains(algo, "MD5"):
-		level.ClassicalBits = 0 // Broken
-		level.QuantumSecurityBits = 0
-
-	case strings.Contains(algo, "SHA-1"), strings.Contains(algo, "SHA1"):
-		level.ClassicalBits = 63 // Practical collision attacks
-		level.QuantumSecurityBits = 0
-
-	case strings.Contains(algo, "DES") && !strings.Contains(algo, "3DES"):
-		level.ClassicalBits = 56
-		level.QuantumSecurityBits = 28
-
-	case strings.Contains(algo, "3DES"):
-		level.ClassicalBits = 112
-		level.QuantumSecurityBits = 56
-	}
-
-	if level.ClassicalBits == 0 && level.QuantumSecurityBits == 0 && level.NISTQuantumLevel == 0 {
+// GetSecurityLevel returns the strength a standard gives a finding's
+// algorithm, or nil when there is none to give.
+func GetSecurityLevel(f *types.Finding) *types.SecurityLevel {
+	level, ok := strength.Of(f)
+	if !ok {
 		return nil
 	}
-
-	return level
+	return &types.SecurityLevel{ClassicalBits: level.ClassicalBits, NISTQuantumLevel: level.Category}
 }
 
 // DetermineRiskLevel returns the risk level based on the migration score

@@ -251,3 +251,17 @@ func TestChangelogListsWhatToDoWhenUpgrading(t *testing.T) {
 		}
 	}
 }
+
+// The README says what a minor release may change.
+func TestReadmeSaysWhatAMinorReleaseMayDo(t *testing.T) {
+	text := strings.Join(strings.Fields(readFile(t, "../../README.md")), " ")
+	for _, want := range []string{
+		"A minor release can find more, so a gate that passed can fail.",
+		"It removes no flag and does not change the type of a JSON field.",
+		"CryptoScan is a command. Its Go packages under `pkg/` are not a supported library and can change in any release.",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("README.md does not say %q", want)
+		}
+	}
+}

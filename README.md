@@ -125,7 +125,7 @@ CryptoScan calculates a **Migration Readiness Score** that tells you at a glance
 
 The score formula: `(Safe + Hybrid×0.8 + Partial×0.3) / Total × 100`. Every finding counts once; test and example files count the same as production code.
 
-The report labels the score CRITICAL when any finding is CRITICAL or the score is below 25%, HIGH below 50%, MEDIUM below 75%, and LOW from 75% up. A sample of the score panel is in [How CryptoScan works](docs/how-it-works.md).
+The report labels the score CRITICAL when any finding is CRITICAL or the score is below 25%, HIGH below 50%, MEDIUM below 75%, and LOW from 75% up. A report with no findings to score has no score. A sample of the score panel is in [How CryptoScan works](docs/how-it-works.md).
 
 ### QRAMM Framework Integration
 
@@ -148,6 +148,8 @@ Algorithm names that appear only in prose, logs or comments are held back from t
 `--format` takes `text` (the default), `json`, `csv`, `sarif` or `cbom`, and `--output` writes the report to a file. A report written inside the scanned folder is read by later scans like any other file. [Output formats](docs/commands.md#output-formats) shows the command for each and what each one contains.
 
 ## Install
+
+CryptoScan is a command. Its Go packages under `pkg/` are not a supported library and can change in any release.
 
 The first example on this page installs with `go install`, which needs Go. Without Go, for example in a CI job that runs Node, download a release binary.
 
@@ -201,6 +203,10 @@ gh attestation verify "cryptoscan_${version}_linux_amd64.tar.gz" \
 ```
 
 It exits 0 when the release workflow built this exact file from that tag. If it exits with an error, do not run the file. The archives, the deb and rpm packages and `checksums.txt` can all be checked this way.
+
+### What a new release can change
+
+A minor release can find more, so a gate that passed can fail. It removes no flag and does not change the type of a JSON field. Read "Upgrading" in the [change log](CHANGELOG.md) before you move a pipeline to a new minor release.
 
 ## Documentation
 

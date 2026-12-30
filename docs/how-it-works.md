@@ -69,7 +69,7 @@ The JSON output of `scan` and `gate` carries the count under `skipped`: the numb
 
 `--include-skipped`, which `scan`, `gate`, `cbom` and `pqc` take, scans these directories. `--exclude` patterns, the config file's `ignore.files` and `--max-depth` still apply, and so do the default patterns that name files, such as `*.lock`. When the target is a repository URL, the `.git` directory of the clone the scan makes is neither counted nor scanned, since the clone creates it.
 
-Code under `docs`, `doc`, `documentation` and `wiki` directories is classified as documentation and is not read, with or without `--include-skipped`. `--include-docs` reads it. When files in these directories were left out, the report names the directories ([below](#files-that-are-not-scanned)).
+Code under `docs`, `doc`, `documentation` and `wiki` directories is classified as documentation and is not read, with or without `--include-skipped`. `--include-docs` reads it. When documentation, text or code in these directories was left out, the report names the directories ([below](#files-that-are-not-scanned)).
 
 ### Files that are not scanned
 

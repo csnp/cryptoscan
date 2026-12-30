@@ -245,6 +245,7 @@ func TestChangelogListsWhatToDoWhenUpgrading(t *testing.T) {
 		"`baseline:`", "save the baseline again", "`RSA-1024`", "`protocol`", "`Hardcoded Key Size`",
 		"`scan --fail-on`", "`ignore.files`", "standard error", "`metadata.scanRoot`",
 		"`src/**/*.pb.go`", "`--include src`", "`sign_docs.py`", "`skippedKinds`", "`Dependencies`",
+		"`quantumSecurityBits`", "Falcon, Kyber and LMS", "`nistQuantumSecurityLevel`",
 	} {
 		if !strings.Contains(list, topic) {
 			t.Errorf("Upgrading from 1.5 does not name %s", topic)
@@ -257,7 +258,7 @@ func TestReadmeSaysWhatAMinorReleaseMayDo(t *testing.T) {
 	text := strings.Join(strings.Fields(readFile(t, "../../README.md")), " ")
 	for _, want := range []string{
 		"A minor release can find more, so a gate that passed can fail.",
-		"It removes no flag and does not change the type of a JSON field.",
+		"It removes no flag and does not change the type of a JSON field. It drops a field only when its value was wrong or had no source, and \"Upgrading\" then names the field.",
 		"CryptoScan is a command. Its Go packages under `pkg/` are not a supported library and can change in any release.",
 	} {
 		if !strings.Contains(text, want) {

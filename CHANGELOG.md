@@ -21,6 +21,10 @@ below give the details.
   `rejectUnauthorized: false` and OpenSSL `ECDSA_do_sign`. A gate can fail on
   them too. Fix the finding, accept it with a `--baseline`, or leave the
   pattern out with `--ignore <ID>`.
+- **The names Falcon, Kyber and LMS on their own are mostly no longer
+  reported.** Other software has these names too. A report can have fewer
+  findings and another score. If you use one of the three algorithms, check
+  that the report still lists it.
 - **Each library in a manifest is listed**, where 1.5.0 listed one per manifest.
   A gate can fail on the others, also with a baseline saved by 1.5.0. Look at
   them, then save the baseline again.
@@ -67,6 +71,11 @@ below give the details.
 - **JSON: advice on a finding that needs no change is in `guidance`**, and its
   `fix` is empty. Read `guidance` too, or read `remediation`, which has the
   text in both cases.
+- **JSON: `securityLevel` holds only what a standard states.**
+  `quantumSecurityBits` is gone, and `classicalBits` is left out for DES, 3DES,
+  ChaCha20, SHA-1 and post-quantum algorithms. A filter on these numbers can
+  find nothing and gives no error. Filter on `severity` or `quantumRisk`
+  instead, which every finding has.
 - **JSON has new keys**, such as `severityName` and `skippedKinds`. If your
   reader stops at a key that it does not know, allow them.
 - **JSON: a scan of a repository address gives each `file` from the top of the
@@ -80,9 +89,15 @@ below give the details.
 - **CBOM: `metadata.component` is the project that was scanned.** It has no
   `description`. Read the score and its level, when there is
   one, from `metadata.properties`.
-- **CBOM: some components change.** A finding with a key size has its own, such
-  as `RSA-1024`. `TLS` has the `assetType` `protocol`. `Hardcoded Key Size` and
-  `Post-Quantum Crypto Library` are gone. Compare one new CBOM with your last.
+- **CBOM: some components change.** A finding with a key size or a parameter set
+  has its own, such as `RSA-1024` or `ML-KEM-768`. `TLS` has the `assetType`
+  `protocol`. `Hardcoded Key Size` and `Post-Quantum Crypto Library` are gone.
+  Compare one new CBOM with your last.
+- **CBOM: `nistQuantumSecurityLevel` follows the parameter set**, where it was 1
+  for every post-quantum algorithm. It is 0 for RSA and elliptic curves, and
+  left out when the source names no parameter set. `classicalSecurityLevel` is
+  left out for ChaCha20 and for AES without a key length. Check any rule that
+  compares these numbers.
 
 ### Added
 
@@ -312,8 +327,8 @@ below give the details.
   come from gives that number.
   `securityLevel` has `nistQuantumLevel`, with 0 when the algorithm meets
   none of the NIST categories, and `classicalBits` where the standard gives a
-  number, so it is left out for DES, 3DES, ChaCha20 and SHA-1. A finding with
-  neither has no `securityLevel`. Upgrading: a filter on these numbers can find
+  number, so it is left out for DES, 3DES, ChaCha20, SHA-1 and post-quantum
+  algorithms. A finding with neither has no `securityLevel`. Upgrading: a filter on these numbers can find
   nothing and gives no error. Filter on `severity` or `quantumRisk` instead,
   which every finding has.
 - **Release binaries are built with Go 1.26.12, where 1.5.0 used Go 1.21.** They

@@ -206,7 +206,7 @@ It exits 0 when the release workflow built this exact file from that tag. If it 
 
 ### What a new release can change
 
-A minor release can find more, so a gate that passed can fail. It removes no flag and does not change the type of a JSON field. Read "Upgrading" in the [change log](CHANGELOG.md) before you move a pipeline to a new minor release.
+A minor release can find more, so a gate that passed can fail. It removes no flag and does not change the type of a JSON field. It drops a field only when its value was wrong or had no source, and "Upgrading" then names the field. Read "Upgrading" in the [change log](CHANGELOG.md) before you move a pipeline to a new minor release.
 
 ## Documentation
 

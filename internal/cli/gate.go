@@ -36,14 +36,15 @@ found without --config can lower the threshold, not raise it above high.
 
 Exit codes:
   0  none of the cases listed for 1
-  1  at least one finding at or above the threshold, a file that could not
-     be analyzed, a config file found without --config that removed a
-     finding at or above the threshold or does not parse, or the scan failed
+  1  at least one finding at or above the threshold, a file or directory
+     that could not be read or analyzed, a config file found without
+     --config that removed a finding at or above the threshold or does not
+     parse, or the scan failed
 
 Examples:
   cryptoscan gate .
   cryptoscan gate . --fail-on critical
-  cryptoscan gate . --baseline baseline.json
+  cryptoscan gate . --exclude baseline.json --baseline baseline.json
   cryptoscan gate . --format sarif > results.sarif
   cryptoscan gate https://github.com/org/repo`,
 	Args: cobra.ExactArgs(1),
@@ -56,12 +57,12 @@ func init() {
 	// the same defaults, so the pipeline reads them unchanged.
 	gateCmd.Flags().StringVar(&baselineFile, "baseline", "", "Baseline JSON file - only report new findings")
 	gateCmd.Flags().StringVarP(&outputFormat, "format", "f", "text", "Output format: text, json, sarif")
+	gateCmd.Flags().StringVarP(&excludeGlobs, "exclude", "e", "", excludeUsage)
 	gateCmd.Flags().StringVar(&ignorePatterns, "ignore", "", "Pattern IDs to ignore (comma-separated, e.g., \"RSA-001,CERT-*\")")
 	gateCmd.Flags().StringVar(&ignoreCategories, "ignore-category", "", "Categories to ignore (comma-separated, e.g., \"Certificate,Library Import\")")
 	gateCmd.Flags().StringVar(&configFile, "config", "", "Config file path (default: auto-detect .cryptoscan.yaml)")
 	gateCmd.Flags().BoolVar(&noConfig, "no-config", false, "Do not read a config file; use only command-line options")
 	gateCmd.Flags().BoolVar(&includeSkipped, "include-skipped", false, includeSkippedUsage)
-	gateCmd.Flags().BoolVar(&includeReports, "include-reports", false, includeReportsUsage)
 	gateCmd.Flags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 }
 
@@ -87,9 +88,6 @@ func gateTarget(cmd *cobra.Command, target string) (int, error) {
 	results, threshold, err := scanPipeline(cmd, target, opts)
 	if err != nil {
 		return 0, err
-	}
-	if threshold == "" {
-		threshold = defaultGateFailOn
 	}
 	return gateExitCode(results, threshold, opts.gateThreshold()), nil
 }

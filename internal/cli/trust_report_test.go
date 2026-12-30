@@ -35,7 +35,7 @@ const (
 	pageCategoryCommand = `cryptoscan gate . --ignore-category "Certificate,Deprecated Hash,Asymmetric Encryption"`
 	pageExcludeSentence = "Excluding the file's path hides this finding too."
 	pageRecordCommand   = "cryptoscan scan FILE --format json --output reviewed.json"
-	pageReviewedCommand = "cryptoscan gate . --baseline reviewed.json"
+	pageReviewedCommand = "cryptoscan gate . --exclude reviewed.json --baseline reviewed.json"
 )
 
 // rootLineIn returns the line of the removed root's header in the bundle at

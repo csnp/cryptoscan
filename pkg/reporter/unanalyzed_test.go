@@ -28,7 +28,7 @@ func TestTextReportListsUnanalyzedFiles(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"2 file(s) could not be analyzed, so findings for them may be incomplete:",
+		"2 files could not be analyzed, so this report may be incomplete:",
 		"/test/path/bad.go:7  internal error: slice bounds out of range",
 		"/test/path/early.go  internal error: before line analysis",
 	} {
@@ -88,6 +88,88 @@ func TestTextReportAsksForAReportOnlyForAnInternalError(t *testing.T) {
 				t.Errorf("report request shown = %v, want %v", got, tt.wantRequest)
 			}
 		})
+	}
+}
+
+// Each kind of reason has its own next step, on the line after the files. A
+// target that is one file is listed here, and not with the skipped files, when
+// it was not searched because of what it holds or because of its name; a
+// skipped file has the same next step. Such a target can be accepted by its
+// name, which /dev/stdin does not have.
+func TestTextReportGivesTheNextStepForAFileNotAnalyzed(t *testing.T) {
+	const (
+		report   = "  Report this at https://github.com/csnp/cryptoscan/issues with the line shown.\n"
+		unread   = "  Fix the cause shown and scan again, or leave them out: pass each path, as seen from the scanned directory (for a single file, its name), to --exclude.\n"
+		built    = "  Scan the source these files were built from, or search them for algorithm names.\n"
+		kind     = "  To scan this file all the same, pass it on standard input (on Linux and macOS: cryptoscan scan /dev/stdin < FILE).\n"
+		manifest = "  Check the dependency manifests for cryptography libraries by hand.\n"
+		accept   = "  To accept that a file is not scanned, pass its name to --exclude.\n"
+	)
+	for reason, tt := range map[string]struct {
+		step   string
+		target bool
+	}{
+		"internal error: slice bounds out of range":                     {report, false},
+		"could not be read: permission denied":                          {unread, false},
+		"minified or generated: its lines average 674 bytes":            {built, true},
+		"minified or generated: a line is 1 MB or longer":               {built, true},
+		"minified: the file name ends in .min.js":                       {built, true},
+		"starts like a compiled program: the scanner reads source text": {built, true},
+		"files of this kind are not scanned: binary file":               {built, true},
+		"files of this kind are not scanned: source map":                {built, true},
+		"files of this kind are not scanned: documentation or text":     {kind, true},
+		"files of this kind are not scanned: the name matches *.lock":   {kind, true},
+		"dependency manifest: the scanner does not read this format":    {manifest, true},
+		"not valid JSON: unexpected end of JSON input":                  {"", false},
+	} {
+		for _, path := range []string{"/test/path/app", "/dev/stdin", "/dev/fd/3", "/proc/self/fd/11"} {
+			want := tt.step
+			if tt.target && path == "/test/path/app" {
+				want += accept
+			}
+			results := createTestResults()
+			results.UnanalyzedFiles = []scanner.UnanalyzedFile{{File: path, Reason: reason}}
+			output, err := NewTextReporter(false).Generate(results)
+			if err != nil {
+				t.Fatalf("Generate failed: %v", err)
+			}
+			if line := "    " + path + "  " + reason + "\n" + want; !strings.Contains(output, line) {
+				t.Errorf("text report is missing %q", line)
+			}
+			for _, step := range []string{report, unread, built, kind, manifest, accept} {
+				if got := strings.Contains(output, step); got != strings.Contains(want, step) {
+					t.Errorf("%s  %s: %q shown = %v", path, reason, step, got)
+				}
+			}
+		}
+	}
+}
+
+// A tree can hold many files this user may not read. The text report names ten
+// of them, and gives the next step for a file it does not name as well.
+func TestTextReportNamesTenFilesNotAnalyzed(t *testing.T) {
+	results := createTestResults()
+	for i := 1; i <= 12; i++ {
+		reason := "not valid JSON: unexpected end of JSON input"
+		if i == 12 {
+			reason = "could not be read: permission denied"
+		}
+		results.UnanalyzedFiles = append(results.UnanalyzedFiles, scanner.UnanalyzedFile{
+			File: fmt.Sprintf("/test/path/%02d", i), Reason: reason,
+		})
+	}
+	output, err := NewTextReporter(false).Generate(results)
+	if err != nil {
+		t.Fatalf("Generate failed: %v", err)
+	}
+	want := "    /test/path/10  not valid JSON: unexpected end of JSON input\n" +
+		"    and 2 more, listed under unanalyzedFiles in --format json\n" +
+		"  Fix the cause shown and scan again, or leave them out: pass each path, as seen from the scanned directory (for a single file, its name), to --exclude.\n"
+	if !strings.Contains(output, want) {
+		t.Errorf("text report is missing %q:\n%s", want, output)
+	}
+	if !strings.Contains(output, "  12 files could not be analyzed") || strings.Contains(output, "/test/path/11") {
+		t.Errorf("text report does not count 12 files and name 10:\n%s", output)
 	}
 }
 

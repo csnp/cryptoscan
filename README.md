@@ -82,7 +82,7 @@ Common jobs:
 - Send findings to GitHub code scanning: `cryptoscan scan . --format sarif --output results.sarif` ([GitHub Actions with SARIF](docs/ci.md#github-actions-with-sarif))
 - Write a Cryptographic Bill of Materials: `cryptoscan scan . --format cbom --output crypto-bom.json` ([CBOM output](docs/commands.md#cbom-cryptographic-bill-of-materials))
 - Fail a CI build on serious findings: `cryptoscan scan . --fail-on high` ([exit code control](docs/ci.md#exit-code-control))
-- Report only findings that are new since a baseline: `cryptoscan scan . --baseline baseline.json` ([baseline workflow](docs/ci.md#baseline-workflow))
+- Report only findings that are new since a baseline: `cryptoscan scan . --exclude baseline.json --baseline baseline.json` ([baseline workflow](docs/ci.md#baseline-workflow))
 - See what CryptoScan detects before you scan: `cryptoscan patterns list`, or `cryptoscan patterns search md5` for one algorithm ([command reference](docs/commands.md#commands))
 
 The scan exits with code 1 when it finds a CRITICAL issue or hits an error, and 0 otherwise; `--fail-on` changes the threshold (see [Exit codes](docs/commands.md#exit-codes)).
@@ -139,13 +139,13 @@ CryptoScan goes beyond simple pattern matching:
 - **Confidence scoring**: Findings in comments, logs, or docs are marked low confidence
 - **File type awareness**: Different severity for code vs. test vs. documentation
 - **Language detection**: 15+ programming languages recognized
-- **Noise reduction**: Automatically filters minified files, lock files, build artifacts, and the reports CryptoScan writes (JSON, SARIF, CBOM, CSV and text), so a report saved in the project is not scanned as source. The scan summary counts the minified files and reports it left out and names up to ten; JSON output lists them under `skippedFiles`. Directories such as `.git`, `node_modules`, `vendor`, `dist`, `build`, `examples` and `testdata` ([the full list](docs/how-it-works.md#directories-left-out-by-default)) are not scanned by default; when they hold files, the scan summary says how many, and `--include-skipped` scans them
+- **Noise reduction**: Automatically filters minified files, lock files and build artifacts. The scan summary counts the minified files it left out and names up to ten; JSON output lists them under `skippedFiles`. Directories such as `.git`, `node_modules`, `vendor`, `dist`, `build`, `examples` and `testdata` ([the full list](docs/how-it-works.md#directories-left-out-by-default)) are not scanned by default; when they hold files, the scan summary says how many, and `--include-skipped` scans them
 
 Algorithm names that appear only in prose, logs or comments are held back from the default report, and the scan summary says how many. [How CryptoScan works](docs/how-it-works.md) explains the rule.
 
 ### Multiple Output Formats
 
-`--format` takes `text` (the default), `json`, `csv`, `sarif` or `cbom`, and `--output` writes the report to a file. [Output formats](docs/commands.md#output-formats) shows the command for each and what each one contains.
+`--format` takes `text` (the default), `json`, `csv`, `sarif` or `cbom`, and `--output` writes the report to a file. A report written inside the scanned folder is read by later scans like any other file. [Output formats](docs/commands.md#output-formats) shows the command for each and what each one contains.
 
 ## Install
 

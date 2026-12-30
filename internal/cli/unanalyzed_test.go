@@ -62,7 +62,7 @@ func TestWriteUnanalyzedNotice(t *testing.T) {
 		writeUnanalyzedNotice(&buf, format, files)
 		got := buf.String()
 		for _, want := range []string{
-			"cryptoscan: 2 file(s) could not be analyzed",
+			"cryptoscan: 2 files could not be analyzed",
 			"  /src/bad.go:3  internal error: boom\n",
 			"  /src/early.go  internal error: early\n",
 		} {

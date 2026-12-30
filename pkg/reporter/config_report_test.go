@@ -98,6 +98,24 @@ func TestTextReportWithoutConfigFile(t *testing.T) {
 	}
 }
 
+// TestNoFindingsLineCountsDirectories checks the line that takes the place of
+// "No cryptographic findings detected" when a directory could not be listed.
+func TestNoFindingsLineCountsDirectories(t *testing.T) {
+	results := emptyResultsWithConfig(nil)
+	results.UnanalyzedFiles = []scanner.UnanalyzedFile{
+		{File: "app.py", Reason: "could not be read: permission denied"},
+		{File: "lib", Reason: "directory could not be read: permission denied"},
+	}
+
+	out, err := NewTextReporter(false).Generate(results)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "! No findings reported: 1 file and 1 directory could not be analyzed\n"; !strings.Contains(out, want) {
+		t.Errorf("text report lacks %q:\n%s", want, out)
+	}
+}
+
 // TestSARIFRecordsTheConfigFileInInvocations checks that a SARIF consumer can
 // see the config file and its counts without reading the text report.
 func TestSARIFRecordsTheConfigFileInInvocations(t *testing.T) {

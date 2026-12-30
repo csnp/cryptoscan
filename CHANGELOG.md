@@ -67,6 +67,13 @@ All notable changes to CryptoScan are recorded here. This project follows
   there is none, and JSON, CSV, SARIF and CBOM output print it on stderr. A
   `node_modules` directory inside another one is not reached, so it is not
   listed.
+- **`gate` takes `--exclude`.** `-e, --exclude` leaves files and directories
+  out of the run by the rules it has in `scan`, as in
+  `cryptoscan gate . --exclude "vendor/*,*_test.go"`. `gate` was the one
+  command that scans without this flag. The help of `cbom` and `pqc` now gives
+  the rules for the patterns too. In the text report, the lines that count
+  withheld findings now say that `--include-narrative`, which shows them, is a
+  flag of `scan`.
 - **A scan counts the files in the directories it leaves out by default,
   and `--include-skipped` scans them.** Directories such as `.git`,
   `vendor`, `dist`, `build`, `examples`, `fixtures` and `testdata` inside
@@ -91,22 +98,6 @@ All notable changes to CryptoScan are recorded here. This project follows
   part of the repository.
   [How CryptoScan works](docs/how-it-works.md#directories-left-out-by-default)
   lists every directory left out by default.
-- **`--include-reports` scans the files taken for CryptoScan reports because
-  of how they start.** A source file whose first line is the
-  `Scanning... (findings appear as discovered)` line, or whose first lines
-  are the banner, is now taken for text output a scan saved: `scan` and
-  `gate` leave it out and list it with the files that were not scanned, as
-  `CryptoScan report: text`. On a file that creates a DES cipher below that
-  line, `gate` therefore exits 0, with or without `--include-skipped`, where
-  1.5.0 reads the file and exits 1. `scan`, `gate`, `cbom` and `pqc` take
-  `--include-reports`, which reads such files as source; with it, `gate`
-  exits 1 on that file. The file `--output` names is still left out. When a
-  file was left out for how it starts, the
-  list of files not scanned in the text report, and the one printed on stderr
-  for the other formats, end with
-  `Pass --include-reports to scan as source the files listed as CryptoScan reports because of how they start.`
-  [CI/CD integration](docs/ci.md#exit-code-control) describes how CryptoScan
-  recognizes its reports.
 - **The clone of an https repository URL takes its user name and password
   from `CRYPTOSCAN_GIT_USERNAME` and `CRYPTOSCAN_GIT_PASSWORD`.** A user name
   and password written into the target URL are on the command line of
@@ -342,9 +333,94 @@ All notable changes to CryptoScan are recorded here. This project follows
   carries the text as the `help.text` of the `DEP-crypto-js` rule in
   `runs[0].tool.driver.rules`, whose result has the finding ID
   `DEP-crypto-js-package.json`, and CSV carries it in the Remediation column.
+- **`gate` fails on a single file that it does not search because of its
+  name.** `cryptoscan gate README.md` searched nothing and exited 0. So did
+  `gate` on any other documentation or text file, such as `CMakeLists.txt`, and
+  on a lock file, an image or other binary file, a source map, a backup copy,
+  package metadata, a minified file such as `app.min.js`, or a manifest that
+  CryptoScan has no reader for, such as `build.gradle`. When such a file is the
+  target, it is now listed as not analyzed, with the reason and a next step, and
+  `gate` and `scan --fail-on` exit 1. `docs/ci.md` lists the names. Upgrading:
+  `gate <file>` on a file CryptoScan leaves out by its name now exits 1 and says
+  why. For a step that runs `gate` on each changed file, list the names under
+  `ignore.files`, as in `"*.md"`, in a config file that you name with
+  `--config`, or run `gate` on the directory, where they do not change the exit
+  code.
+
+- **A run says when its report replaces a file that it scanned.** A file that
+  is already at the `--output` path of `scan` or `cbom` is scanned like any
+  other file, and the report then replaces it, as in 1.5.0. A report quotes the
+  code it lists, so a second run of
+  `cryptoscan scan . --format sarif --output results.sarif` finds that code
+  again, in `results.sarif`. The run now says so once, on stderr:
+  `cryptoscan: results.sarif already existed, so it was scanned like any other file. This run's report has replaced it.`
+  It also says how to keep reports out of your scans: delete that file and
+  write reports outside the scanned folder, or scan with
+  `--exclude ./results.sarif`. Patterns that the command has in `--exclude`
+  already stand in that line too, since the last of two such flags counts. The
+  commands in `docs/ci.md` that write a report or read a baseline in the
+  scanned folder now pass that file to `--exclude`.
+
+- **Builds from main left saved reports out of the scan; this release reads
+  them.** `scan`, `gate`, `cbom` and `pqc` read every file that their rules on
+  names and directories admit, also one that starts like a report, as 1.5.0
+  does. A compiled program, which they know by its first bytes, and a minified
+  file are left out as before. Builds from main since commit 247a2e3b left out
+  a file that starts like a CryptoScan report, and `gate` passed on the code in
+  it. They left out the file at the `--output` path as well. The
+  `--include-reports` flag, which `docs/ci.md` on main described from
+  2026-10-22, is gone: a command that passes it stops with
+  `unknown flag: --include-reports`. To keep saved reports out of a scan, write
+  them outside the scanned folder or pass their paths to `--exclude`.
+
+- **A pattern that starts with `./` names a path in the scanned directory
+  itself.** `--exclude "./setup.py"` left out every `setup.py` in the tree,
+  because the `./` was dropped. It now leaves out the one in the scanned
+  directory. The same goes for `ignore.files`. Upgrading: a pattern such as
+  `./setup.py` or `./generated/*` now leaves out less. To leave the name out at
+  any depth, write `setup.py` or `generated/*`.
 
 ### Fixed
 
+- **Source piped to a scan is read from its first byte.** When the target is a
+  pipe, as in `git show HEAD:server.crt | cryptoscan gate /dev/stdin`,
+  releases 1.0.0 to 1.5.0 lose the first eight bytes it holds to the check for
+  a compiled program. The first line of a PEM file then no longer names it, so
+  a certificate gives no finding. Neither does a call to `md5.New()` at the
+  start of the pipe, and `gate` in 1.5.0 exits 0. On macOS a file on standard
+  input loses them too, and when another command has read part of such a file
+  before, only the rest is searched: with nothing left, `gate` in 1.5.0 exits
+  0. A pipe made with `mkfifo` is opened more than once, so its scan can wait
+  for a second writer. The target is now opened once and read in one pass, a
+  file from its start, and the byte count given for a pipe, which was too low,
+  is what was read.
+- **Patterns for file names no longer keep standard input or a pipe out of the
+  scan.** Standard input is called `stdin` whatever it holds, so in releases
+  1.0.0 to 1.5.0 `scan /dev/stdin --include "*.py"` reads nothing and exits 0. A
+  pattern in `--exclude`, or from 1.3.0 in `ignore.files`, that matches `stdin`
+  does the same, and so does a pipe made with `mkfifo` whose name ends in
+  `.bak`. No rule on names applies to a pipe now, or to a file on standard
+  input.
+- **A file or directory that cannot be read fails `gate` and
+  `scan --fail-on`.** Releases 1.0.0 to 1.5.0 leave out a source file, a
+  dependency manifest or a directory that they cannot read, as when its
+  permissions do not allow it, without a word, and the run exits 0; 1.5.0
+  lists this for files as a known limitation. It is now listed as not
+  analyzed, with the reason and a next step, so `gate`, `scan --fail-on` and a
+  scan with a `failOn` key in its config file exit 1. The same goes for a
+  target that is one file or a pipe and is not searched because of what it
+  holds, a compiled program or minified code, where `gate` exited 0 too. In a
+  scanned directory, a compiled program or a minified file still does not
+  change the exit code. To leave out what cannot be read, pass its path, as
+  seen from the scanned directory, or the name of a file that is itself the
+  target, to `--exclude`, or list it under `ignore.files` in a config file that
+  you name with `--config`.
+  The text report, and stderr where no text report is on the screen, name up
+  to ten files and directories that could not be analyzed and count the rest;
+  JSON and SARIF list them all. When no finding fails the run, stderr says what
+  did, as in `cryptoscan: exit code 1: 1 file could not be analyzed.`, and the
+  text report says `No findings reported` in place of the line with the check
+  mark.
 - **A baseline written by 1.4.0 accepts the reviewed findings in a file that
   did not move when every file it lists is in one subdirectory and most of
   them moved to the top of the tree.** In a tree where `tools/keys.py` holds
@@ -485,39 +561,6 @@ All notable changes to CryptoScan are recorded here. This project follows
   those two directories, and the same count as `scan` for `crypto-samples`.
   pqc still exits 0.
 
-- **Reports CryptoScan wrote into the scanned tree are listed as not
-  scanned, instead of being read as source.** The
-  README and `docs/ci.md` write reports into the tree they scan, for example
-  with `cryptoscan scan . --format sarif --output results.sarif`, and the next
-  scan read them as source. Run twice in a copy of `crypto-samples`, that
-  command wrote 110 results and then 903. A directory holding only the pretty
-  JSON report of `crypto-samples` gave 1313 findings, its SARIF report 793 and
-  its CBOM 184, and each of those scans exited 1. A scan now leaves out a file
-  that starts like a CryptoScan report: JSON from `scan`, `gate` or `pqc`
-  (`tool.name` is `CryptoScan`), SARIF (`runs[].tool.driver.name`), a
-  CycloneDX CBOM (`metadata.tools[].name`), a CSV report (its header row), or
-  a text report (its title box, the banner that `scan` and `gate` print first
-  when color is on, under its current title or the title releases 1.0.0 to
-  1.3.0 printed, or a first line that is the `Scanning...` line of
-  streamed output with no other text on it). A source file whose first line
-  only ends with that line, such as a comment that quotes it, is scanned as
-  source. It also leaves out the file `--output` names, whatever
-  that file holds. Each such file is named as not scanned, with a reason such as
-  `CryptoScan report: SARIF` or
-  `CryptoScan report: the --output file of this scan`, in the text summary,
-  on stderr for the other formats, and under `skippedFiles` in JSON. A report
-  saved as documentation, such as `report.txt` or a file under `docs/`, was
-  already left out of the scan and is still not listed. The text summary adds
-  `To leave CryptoScan reports off this list, write them outside the scanned folder or pass their names to --exclude.`
-  The same command now writes 110 results on both runs, and each of the
-  three report directories gives 0 findings and exits 0. The CSV report and
-  the single-line JSON report of `crypto-samples` were already left out, as
-  minified; they are now named as CryptoScan reports. CryptoScan 1.3.0
-  printed color also when output was redirected, so
-  `cryptoscan scan crypto-samples > out/scan.log` saved the banner; a scan
-  of `out` gave 550 findings, all in `scan.log`, and exited 1. It now lists
-  `scan.log` as `CryptoScan report: text`, gives 0 findings and exits 0.
-
 - **Dependency findings for libraries without post-quantum algorithms name a
   change.** Eleven of the libraries the scanner recognizes in dependency
   manifests, among them `node-forge`, `tweetnacl`, `jose` and `pycryptodome`,
@@ -642,8 +685,8 @@ All notable changes to CryptoScan are recorded here. This project follows
   `scan` and `gate` carry the files under `skippedFiles` on every scan, as an
   empty array when nothing was skipped, and for JSON, SARIF, CSV and CBOM
   output the files are also named on stderr. A minified file that `--include` or the documentation
-  rule would have left out anyway is not listed. The exit code does not
-  change, with or without `--fail-on`.
+  rule would have left out anyway is not listed. For a file in a scanned
+  directory the exit code does not change, with or without `--fail-on`.
 - **A file listed as not scanned is no longer counted as scanned.** A file
   skipped because its lines average above the minified threshold, or because
   a line is 1 MB or longer, was read before the skip and counted in the
@@ -722,8 +765,9 @@ All notable changes to CryptoScan are recorded here. This project follows
   stderr for JSON, SARIF, CSV and CBOM output, and the text summary adds
   `Check the dependency manifests for cryptography libraries by hand.` It is
   left out of the `Scanned:` line, `filesScanned`, `bytesScanned` and
-  `languageStats`. Findings and the exit code do not change, with or without
-  `--fail-on`. A Go module's `go.sum` is listed this way too; the `go.mod`
+  `languageStats`. Findings do not change, and for a file in a scanned
+  directory neither does the exit code, with or without `--fail-on`. A Go
+  module's `go.sum` is listed this way too; the `go.mod`
   beside it is read as before. The README, the how-it-works page and the
   roadmap said dependency scanning covered 20+ package managers; they now
   name the seven manifests a scan reads: `package.json`, `requirements.txt`,
@@ -773,6 +817,32 @@ All notable changes to CryptoScan are recorded here. This project follows
   without an effect. In the `scanner` package, `Config` gains `ContextLines`
   and loses `ScanGitHistory`, which nothing read; a `Config` built without
   `ContextLines` keeps only the matched line.
+- **The `pqc` text view names the files the scan did not read.** In 1.5.0 it
+  said nothing of files that could not be analyzed, files skipped as minified or
+  `node_modules` directories. It now lists them as the scan report does.
+- **A named pipe in the scanned directory no longer holds up the scan.** A
+  named pipe is read when a program writes to it, so a scan that met one
+  waited and did not end. A named pipe, a socket or a device in the scanned
+  directory is no longer opened. It is listed with the files that were not
+  scanned, as `named pipe, socket or device`.
+- **With `--output`, the screen says what a text report lists as not
+  scanned.** It said `Scan complete` and where the report was written, while
+  only the report named the files and directories that were not analyzed or not
+  scanned. The lists now go to stderr as well, as they do for the other
+  formats.
+- **A scan does not search what it prints.** With standard output sent to a
+  file in the scanned directory, as in `cryptoscan scan . > scan.log`, 1.5.0
+  read that file while it grew and reported findings in it: between 385 and
+  400 of them in a directory of 400 files with one finding each, and the number
+  changed from run to run. A scan now reads what the file held when the run
+  began. It cannot tell when its output goes through `tee`, so save that
+  outside the scanned directory.
+- **A pattern that is a file's own name matches that file.** Some tools name
+  files with brackets, as in `app/[id]/page.js`, and a pattern reads brackets
+  as a set of characters: `--exclude "[id].js"` left out `i.js` and `d.js`, and
+  not `[id].js`. A pattern that is the name itself now matches it as well, in
+  `--include`, `--exclude` and `ignore.files`. One that is the file's path, as
+  seen from the scanned directory, does so in `--exclude` and `ignore.files`.
 
 ### Documentation
 

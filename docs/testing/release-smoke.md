@@ -96,6 +96,27 @@ done
       non-zero exit code, rather than silently falling back to text.
 - [ ] Exit codes match what `--fail-on` documents.
 
+A file that is already at the `--output` path is scanned like any other file,
+and the report then replaces it:
+
+```bash
+o=$(mktemp -d)
+printf 'import hashlib\nhashlib.md5(b"a")\n' > $o/app.py
+/tmp/cryptoscan scan $o --format json --output $o/findings.json; echo "exit $?"
+printf 'import hashlib\nhashlib.sha1(b"a")\n' > $o/findings.json
+/tmp/cryptoscan scan $o --format json --output $o/findings.json; echo "exit $?"
+```
+
+- [ ] The first run says nothing about `findings.json`. The second says once, on
+      stderr, that the file already existed, that it was scanned like any other
+      file, and that this run's report has replaced it.
+- [ ] After the second run `findings.json` holds that run's report, which lists
+      the SHA-1 call with `findings.json` as its file.
+- [ ] Each way that the note names, followed as printed, ends without the note
+      and with the first run's findings.
+- [ ] The same with `cbom $o --output $o/findings.json` in place of both scans:
+      the SHA-1 call is in the CBOM, located in `findings.json`.
+
 ## 8. Findings read well
 
 For each finding in a real scan, check all five:

@@ -159,6 +159,12 @@ func ScanDependencies(path string) ([]DependencyFinding, error) {
 	if err != nil {
 		return nil, err
 	}
+	return ScanManifest(path, data)
+}
+
+// ScanManifest is ScanDependencies for a caller that has read the file: data
+// is the content of the file at path.
+func ScanManifest(path string, data []byte) ([]DependencyFinding, error) {
 	read := manifestReader(path)
 	if read == nil {
 		return nil, nil

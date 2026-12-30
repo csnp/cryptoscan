@@ -10,14 +10,16 @@ Use baselines to track progress and only fail on **new** issues:
 
 ```bash
 # 1. Generate initial baseline (stores current known issues)
-cryptoscan scan . --format json --output baseline.json
+cryptoscan scan . --exclude baseline.json --format json --output baseline.json
 
 # 2. In CI, compare against baseline - only new issues cause failure
-cryptoscan scan . --baseline baseline.json --fail-on high
+cryptoscan scan . --exclude baseline.json --baseline baseline.json --fail-on high
 
 # 3. After fixing issues, regenerate baseline
-cryptoscan scan . --format json --output baseline.json
+cryptoscan scan . --exclude baseline.json --format json --output baseline.json
 ```
+
+The baseline quotes the lines it lists, so a scan that reads it finds them again. `--exclude baseline.json` keeps it out of the scan.
 
 A baseline is portable across checkouts: each reviewed finding is matched on its path inside the scanned tree, its pattern and the text of its line, so the same baseline works on a CI runner that checks the repository out at a different path, and a line added above a reviewed finding does not make it new.
 
@@ -38,12 +40,57 @@ cryptoscan scan . --fail-on critical
 cryptoscan scan . --fail-on medium
 ```
 
-With `--fail-on` set, the scan also exits 1 when a file could not be analyzed,
-because its findings may be incomplete. Such a file is one whose analysis
-stopped on an internal error, or a `package.json` that could not be decoded.
-The file is listed in the text summary, under `unanalyzedFiles` in JSON, and
-as an error in the SARIF run's `invocations[].toolExecutionNotifications`.
-Without `--fail-on`, such a file does not change the exit code.
+With `--fail-on` set, and with `cryptoscan gate`, the run also exits 1 when a
+file could not be analyzed, because its findings may be incomplete. Such a file
+is one that could not be read, as when its permissions do not allow it, one
+whose analysis stopped on an internal error, or a `package.json` that could not
+be decoded. A directory that could not be listed counts too, since nothing in it
+was scanned. The text summary names up to ten of them and counts the rest. JSON
+lists them all under `unanalyzedFiles`, and SARIF as errors in the run's
+`invocations[].toolExecutionNotifications`. When no finding fails the run,
+stderr says what did, as in
+`cryptoscan: exit code 1: 1 file could not be analyzed.`
+To leave out a file or a directory that cannot be read, pass its path, as seen
+from the scanned directory, to `--exclude`, or list it under `ignore.files` in
+a config file that you name with `--config`. For a single file, pass its name.
+`--exclude` takes a list with commas: in a path that holds a comma, or a space
+at either end, write `?` for that character. With neither `--fail-on` nor a
+`failOn` key in the config file, none of this changes the exit code of
+`cryptoscan scan`.
+
+When the target is a single file, or a pipe as in `cryptoscan gate /dev/stdin`,
+nothing else is checked. A target that is not searched because of what it holds,
+a compiled program or minified code, therefore counts as not analyzed and makes
+these runs exit 1. So does a file that CryptoScan leaves out for its name:
+
+| Kind | Names |
+|------|-------|
+| Documentation and text | `.md`, `.markdown` and `.rst` files, `.txt` files other than `requirements.txt`, and a project's own pages such as `README`, `CHANGELOG`, `CONTRIBUTING` and `LICENSE` |
+| Lock files | `*.lock`, `package-lock.json`, `packages.lock.json` and `pnpm-lock.yaml` |
+| Minified code and source maps | `*.min.js`, `*-min.js`, `*.min.css`, `*-min.css` and `*.map` |
+| Backup copies | `*.bak`, `*.orig`, `*.old` and `*.disabled` |
+| Binary files | Images, archives, fonts, media, databases, Office and PDF files, programs and libraries, such as `logo.png` or `app.jar`, and `*.bin` and `*.dat` |
+| Package metadata | `PKG-INFO` and `METADATA` |
+| Manifests that CryptoScan has no reader for | `build.gradle`, `Pipfile` and [the others](how-it-works.md#what-these-capabilities-mean) |
+
+A step that runs `gate` on each changed file has to leave such files out: list
+their names under `ignore.files`, as in `"*.md"` with the quotes, in a config
+file that you name with `--config`, or run `gate` on the directory, where they
+do not change the exit code. For a single file, a pattern is matched against the name alone,
+without its directory.
+
+No rule on names applies to a pipe, or to a file on standard input: neither the
+names above nor the patterns in `--include`, `--exclude` and `ignore.files`.
+What comes in that way has no file name, so CryptoScan cannot tell its language:
+a mention of an algorithm in a comment can count as code, and a dependency
+manifest is not read as one. A pipe that holds nothing passes, since there is
+nothing in it to report. Set `pipefail` where another command writes the
+source, so that the step fails when that command does:
+
+```bash
+set -o pipefail
+git show HEAD:app.py | cryptoscan gate /dev/stdin
+```
 
 With `--fail-on` set, and with `cryptoscan gate`, the run also exits 1 when a
 config file found without `--config`
@@ -63,33 +110,25 @@ a scan without `--fail-on` prints a warning and runs without the file. To keep
 a found file in force in a pipeline, name it:
 `cryptoscan gate . --config .cryptoscan.yaml`.
 
-A file skipped because it looks minified or generated, such as `app.min.js`,
-because it is a dependency manifest the scanner has no reader for, such as
-`build.gradle` or `Pipfile`, or because it is a report CryptoScan wrote, such
-as the `baseline.json` or `results.sarif` that the commands on this page write
-into the project, is named in the text summary or, for the other formats, on
-stderr (up to ten files, with a count of the rest), and JSON output also
-carries it under `skippedFiles`. It does not change the exit code, with or
-without `--fail-on`.
+A file in the scanned directory that is skipped because it looks minified or
+generated, such as `app.min.js`, or because it is a dependency manifest the
+scanner has no reader for, such as `build.gradle` or `Pipfile`, is named in the
+text summary (up to ten files, with a count of the rest). For the other formats,
+and for a report that `--output` writes, the same list goes to stderr. JSON
+output also carries it under `skippedFiles`. It does not change the exit code,
+with or without `--fail-on`. A named pipe, a socket or a device in the scanned
+directory is not opened, and is named in the same list.
 
-CryptoScan recognizes its reports by how they start: the tool name in a JSON,
-SARIF or CBOM report, the header row of a CSV report, and the title box of a
-text report, the banner that `scan` and `gate` print first when color is on
-(under its current title or the title releases 1.0.0 to 1.3.0 printed),
-or the `Scanning...` line that starts a scan's streamed output, when that
-line has no other text on it. A source file whose first line only ends with
-that line, such as a comment that quotes it, is scanned as source.
-The file `--output` names is left out of the scan that writes it, whatever it
-holds. To keep reports off the list, write them outside the scanned directory
-or name them in `--exclude`.
+No file is left out because it looks like a CryptoScan report: `gate`, `scan`,
+`cbom` and `pqc` read a saved report like any other file. A report quotes the
+code it lists, so a scan that reads one finds that code again. To keep saved
+reports out of your scans, write them outside the scanned folder or pass their
+paths to `--exclude`, as the commands on this page do. When `--output` names a
+file that is already there, the scan reads that file too before the new report
+replaces it, and a note on stderr says so.
 
-A source file that starts the same way, with the `Scanning...` line as its
-first line or with the banner as its first lines, is taken for a text report
-too: `scan` and `gate` leave it out and name it with the files that were not
-scanned, with the reason `CryptoScan report: text`, so `gate` does not fail
-on cryptography in it. To scan such a file, pass `--include-reports`, which
-`scan`, `gate`, `cbom` and `pqc` take: it reads as source the files left out
-because of how they start. The file `--output` names is still left out.
+Output that you save with `tee` belongs outside the scanned folder as well: the
+scan can read the file while it grows, and finds there what it has just printed.
 
 Some directories inside the scan target are not scanned by default, such as
 `.git`, `node_modules`, `vendor`, `dist`, `build`, `examples` and `testdata`
@@ -114,7 +153,7 @@ cryptoscan scan . --ignore "RSA-001,CERT-SELFSIGNED-001"
 cryptoscan scan . --ignore-category "Certificate,Library Import"
 
 # Combine with baseline for maximum flexibility
-cryptoscan scan . --ignore "RSA-*" --baseline baseline.json --fail-on high
+cryptoscan scan . --ignore "RSA-*" --exclude baseline.json --baseline baseline.json --fail-on high
 ```
 
 To suppress a single line in source code instead, use an inline comment, described in [Configuration](configuration.md#inline-suppression).
@@ -153,9 +192,9 @@ jobs:
           # so a .cryptoscan.yaml in the pull request or above the checkout cannot change it.
           # Use baseline if it exists, fail on new HIGH+ findings
           if [ -f baseline.json ]; then
-            cryptoscan scan . --baseline baseline.json --fail-on high --format sarif --output results.sarif
+            cryptoscan scan . --exclude baseline.json,results.sarif --baseline baseline.json --fail-on high --format sarif --output results.sarif
           else
-            cryptoscan scan . --fail-on critical --format sarif --output results.sarif
+            cryptoscan scan . --exclude results.sarif --fail-on critical --format sarif --output results.sarif
           fi
 
       - name: Upload SARIF to GitHub Security
@@ -175,7 +214,7 @@ crypto-scan:
   image: golang:1.21
   script:
     - go install github.com/csnp/cryptoscan/cmd/cryptoscan@latest
-    - cryptoscan scan . --baseline baseline.json --fail-on high --format json --output crypto-findings.json
+    - cryptoscan scan . --exclude baseline.json,crypto-findings.json --baseline baseline.json --fail-on high --format json --output crypto-findings.json
   artifacts:
     paths:
       - crypto-findings.json

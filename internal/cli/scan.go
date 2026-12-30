@@ -41,7 +41,6 @@ var (
 	includeQuantumSafe bool
 	includeNarrative   bool
 	includeSkipped     bool
-	includeReports     bool
 	verbose            bool
 
 	// CI/CD flexibility flags
@@ -63,14 +62,17 @@ var (
 	groupByNames  = []string{"file"}
 )
 
+// outputUsage is the --output help of the commands that write their report to
+// a file.
+const outputUsage = "Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file"
+
+// excludeUsage is the --exclude help of every command that scans. They share
+// the flag's variable and the code that reads it, so its rules are the same.
+const excludeUsage = "File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)"
+
 // includeSkippedUsage is the --include-skipped help of every command that
 // scans, so that the flag reads the same wherever the report suggests it.
 const includeSkippedUsage = "Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata"
-
-// includeReportsUsage is the --include-reports help of every command that
-// scans, for the same reason. The file --output names is left out for being
-// that file, not for how it starts, so the flag does not read it.
-const includeReportsUsage = "Scan as source the files left out because they start like a CryptoScan report"
 
 // progressShown records whether the running scan prints the in-place
 // progress line, so that the line is cleared before anything else is printed
@@ -119,10 +121,10 @@ CI/CD Integration:
   --ignore              Suppress specific pattern IDs (e.g., "RSA-001,CERT-*")
   --ignore-category     Suppress entire categories (e.g., "Certificate,Library Import")
   --fail-on             Exit non-zero if findings at this severity or higher,
-                        if any file could not be analyzed, or if a config
-                        file found without --config removed a finding at
-                        this severity or higher. Without it,
-                        the scan exits 1 when any finding is CRITICAL
+                        if any file or directory could not be read or
+                        analyzed, or if a config file found without --config
+                        removed a finding at this severity or higher. Without
+                        it, the scan exits 1 when any finding is CRITICAL
   --baseline            Only report new findings compared to baseline JSON
   --config              Path to .cryptoscan.yaml config file
   --no-config           Do not read a config file; use only command-line options
@@ -143,16 +145,16 @@ Examples:
   cryptoscan scan . --ignore "RSA-001,CERT-SELFSIGNED-001"
   cryptoscan scan . --ignore-category "Certificate,Library Import"
   cryptoscan scan . --fail-on high  # Exit 1 if HIGH or CRITICAL findings
-  cryptoscan scan . --baseline baseline.json  # Only show new findings`,
+  cryptoscan scan . --exclude baseline.json --baseline baseline.json  # Only show new findings`,
 	Args: cobra.ExactArgs(1),
 	RunE: runScan,
 }
 
 func init() {
 	scanCmd.Flags().StringVarP(&outputFormat, "format", "f", "text", "Output format: "+strings.Join(formatNames, ", "))
-	scanCmd.Flags().StringVarP(&outputFile, "output", "o", "", "Output file (default: stdout)")
+	scanCmd.Flags().StringVarP(&outputFile, "output", "o", "", outputUsage)
 	scanCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", "File patterns to include (comma-separated)")
-	scanCmd.Flags().StringVarP(&excludeGlobs, "exclude", "e", "", "File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern is matched against the path from the scan root (src/*.pb.go)")
+	scanCmd.Flags().StringVarP(&excludeGlobs, "exclude", "e", "", excludeUsage)
 	scanCmd.Flags().IntVarP(&maxDepth, "max-depth", "d", 0, "Maximum directory depth (0 = unlimited): 1 scans only the files directly in the target, 2 adds the files in its subdirectories, and so on")
 	scanCmd.Flags().BoolVarP(&showProgress, "progress", "p", false, "Show scan progress: the number of files scanned so far, updated in place (text output on a terminal)")
 	scanCmd.Flags().StringVar(&minSeverity, "min-severity", "info", "Minimum severity to report: "+strings.Join(severityNames, ", "))
@@ -165,13 +167,12 @@ func init() {
 	scanCmd.Flags().BoolVar(&includeQuantumSafe, "include-quantum-safe", false, "Include the SHA-2 and AES findings left out by default, which the report classes as PARTIAL")
 	scanCmd.Flags().BoolVar(&includeNarrative, "include-narrative", false, "Include algorithms named in prose, log messages, documentation and config keys")
 	scanCmd.Flags().BoolVar(&includeSkipped, "include-skipped", false, includeSkippedUsage)
-	scanCmd.Flags().BoolVar(&includeReports, "include-reports", false, includeReportsUsage)
 	scanCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show all findings including imports, the SHA-2 and AES findings left out by default, and narrative mentions")
 
 	// CI/CD flexibility flags
 	scanCmd.Flags().StringVar(&ignorePatterns, "ignore", "", "Pattern IDs to ignore (comma-separated, e.g., \"RSA-001,CERT-*\")")
 	scanCmd.Flags().StringVar(&ignoreCategories, "ignore-category", "", "Categories to ignore (comma-separated, e.g., \"Certificate,Library Import\")")
-	scanCmd.Flags().StringVar(&failOn, "fail-on", "", "Exit non-zero if findings at this severity or higher ("+strings.Join(severityNames, ", ")+"), if any file could not be analyzed, or if a config file found without --config removed a finding at this severity or higher. When neither this flag nor failOn in the config file is set, the scan exits 1 when any finding is CRITICAL")
+	scanCmd.Flags().StringVar(&failOn, "fail-on", "", "Exit non-zero if findings at this severity or higher ("+strings.Join(severityNames, ", ")+"), if any file or directory could not be read or analyzed, or if a config file found without --config removed a finding at this severity or higher. When neither this flag nor failOn in the config file is set, the scan exits 1 when any finding is CRITICAL")
 	scanCmd.Flags().StringVar(&baselineFile, "baseline", "", "Baseline JSON file - only report new findings")
 	scanCmd.Flags().StringVar(&configFile, "config", "", "Config file path (default: auto-detect .cryptoscan.yaml)")
 	scanCmd.Flags().BoolVar(&noConfig, "no-config", false, "Do not read a config file; use only command-line options")
@@ -240,6 +241,13 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 	// error from here on is a runtime failure. The usage block would bury the
 	// message and does not help fix it.
 	cmd.SilenceUsage = true
+
+	// When standard output goes to a file in the scanned directory, the scan
+	// reads what that file held before this run printed anything.
+	var stdoutFile os.FileInfo
+	if info, err := os.Stdout.Stat(); err == nil && info.Mode().IsRegular() {
+		stdoutFile = info
+	}
 
 	// Disable colour when the output is not a terminal, so that redirecting to
 	// a file or piping into another tool produces clean text rather than ANSI
@@ -396,6 +404,10 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 	if err != nil {
 		return nil, "", err
 	}
+	// A gated run always has a threshold.
+	if effectiveFailOn == "" && opts.gate {
+		effectiveFailOn = opts.gateThreshold()
+	}
 	if _, err := parseSeverity(effectiveFailOn); err != nil {
 		return nil, "", err
 	}
@@ -425,12 +437,8 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 		// --include-skipped can walk them.
 		DefaultExcludes: scanner.DefaultExcludeGlobs,
 		IncludeSkipped:  includeSkipped,
-		IncludeReports:  includeReports,
+		Stdout:          stdoutFile,
 	}
-
-	// The file --output names holds an earlier report, if anything, and this
-	// run replaces it, so the scan does not read it.
-	cfg.ReportFile = outputFile
 
 	// The banner and streamed findings belong to the scan's text report, not
 	// to a view.
@@ -512,6 +520,13 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 	// Print streaming header
 	if streamFindings && textReport {
 		printScanningHeader(!noColor)
+	}
+
+	// A file at the --output path is scanned like any other, and the report
+	// replaces it. The run says so.
+	var replaced *replacedFile
+	if outputFile != "" && !isURL(target) {
+		replaced = watchOutputFile(outputFile, &cfg)
 	}
 
 	// Run scanner
@@ -651,12 +666,23 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 		fmt.Println(report)
 	}
 
-	writeUnanalyzedNotice(os.Stderr, outputFormat, results.UnanalyzedFiles)
-	writeSkippedNotice(os.Stderr, outputFormat, results.SkippedFiles)
-	writeSkippedDependencyNotice(os.Stderr, outputFormat, results.SkippedDependencyDirs)
-	writeSkippedDirectoriesNotice(os.Stderr, outputFormat, results.Skipped)
+	// A text report on the screen holds these lists itself. One that went to a
+	// file is not on the screen, so its lists go to stderr, as those of the
+	// other formats do.
+	onScreen := outputFormat
+	if outputFile != "" {
+		onScreen = ""
+	}
+	writeUnanalyzedNotice(os.Stderr, onScreen, results.UnanalyzedFiles)
+	writeSkippedNotice(os.Stderr, onScreen, results.SkippedFiles)
+	writeSkippedDependencyNotice(os.Stderr, onScreen, results.SkippedDependencyDirs)
+	writeSkippedDirectoriesNotice(os.Stderr, onScreen, results.Skipped)
+	replaced.writeNote(os.Stderr, results.ScanRoot, cfg.Target)
 	if opts.gate {
 		writeConfigRemovedNotice(os.Stderr, results, opts.gateThreshold())
+	}
+	if !opts.inventory {
+		writeUnanalyzedExitNotice(os.Stderr, results, effectiveFailOn)
 	}
 
 	return results, effectiveFailOn, nil
@@ -793,32 +819,56 @@ func exitWith(code int, err error) error {
 	return nil
 }
 
-// writeUnanalyzedNotice names the files the scanner could not analyze. The
-// text report lists them itself. CSV and CBOM have no place for them, and a
-// JSON or SARIF report written to a file is not read on the console, so every
-// other format gets the list on w.
+// writeUnanalyzedNotice names the files the scanner could not analyze and the
+// directories it could not list, with the next steps. format is that of the
+// report on the screen, or "" when the report went to a file. A text report on
+// the screen lists them itself. CSV and CBOM have no place for them, and
+// people do not look for them in JSON or SARIF, so in every other case the list
+// goes to w.
 func writeUnanalyzedNotice(w io.Writer, format string, files []scanner.UnanalyzedFile) {
 	if format == "text" || len(files) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "cryptoscan: %d file(s) could not be analyzed, so findings for them may be incomplete:\n", len(files))
-	for _, u := range files {
+	fmt.Fprintf(w, "cryptoscan: %s\n", reporter.UnanalyzedSummary(files))
+	for i, u := range files {
+		if i == maxSkippedNamed {
+			fmt.Fprintf(w, "  and %d more, listed under unanalyzedFiles in --format json\n", len(files)-maxSkippedNamed)
+			break
+		}
 		location := u.File
 		if u.Line > 0 {
 			location = fmt.Sprintf("%s:%d", u.File, u.Line)
 		}
 		fmt.Fprintf(w, "  %s  %s\n", location, u.Reason)
 	}
+	for _, step := range reporter.UnanalyzedNextSteps(files) {
+		fmt.Fprintf(w, "cryptoscan: %s\n", step)
+	}
 }
 
-// maxSkippedNamed is the number of skipped files writeSkippedNotice names.
+// writeUnanalyzedExitNotice says why a run with the threshold failOn exits 1
+// when no finding is at or above it: exitCode fails such a run for what could
+// not be analyzed. Every format gets it, since no report says what the exit
+// code is.
+func writeUnanalyzedExitNotice(w io.Writer, results *scanner.Results, failOn string) {
+	if failOn == "" || len(results.UnanalyzedFiles) == 0 {
+		return
+	}
+	// The threshold was checked before the scan ran.
+	if threshold, _ := parseSeverity(failOn); results.HasFindingsAtOrAbove(threshold) {
+		return
+	}
+	fmt.Fprintf(w, "cryptoscan: exit code 1: %s.\n", reporter.UnanalyzedCount(results.UnanalyzedFiles))
+}
+
+// maxSkippedNamed is the number of files that writeUnanalyzedNotice and
+// writeSkippedNotice name.
 const maxSkippedNamed = 10
 
 // writeSkippedNotice names the files the scan left out as minified or
-// generated, as dependency manifests it has no reader for, or as reports
-// CryptoScan wrote, for the same formats and reasons as writeUnanalyzedNotice.
-// The exit code does not depend on them. When one of them was left out for
-// how it starts, the notice ends with the flag that scans it.
+// generated, as dependency manifests it has no reader for, or as named pipes,
+// sockets or devices, for the same formats and reasons as
+// writeUnanalyzedNotice. The exit code does not depend on them.
 func writeSkippedNotice(w io.Writer, format string, files []scanner.SkippedFile) {
 	if format == "text" || len(files) == 0 {
 		return
@@ -830,9 +880,6 @@ func writeSkippedNotice(w io.Writer, format string, files []scanner.SkippedFile)
 			break
 		}
 		fmt.Fprintf(w, "  %s  %s\n", sk.File, sk.Reason)
-	}
-	if slices.ContainsFunc(files, scanner.SkippedFile.IsRecognizedReport) {
-		fmt.Fprintf(w, "cryptoscan: %s\n", reporter.IncludeReportsHint)
 	}
 }
 

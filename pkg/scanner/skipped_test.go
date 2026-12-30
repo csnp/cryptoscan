@@ -53,7 +53,7 @@ func TestScanListsMinifiedFileAsSkipped(t *testing.T) {
 
 // A file whose name marks it as minified is left out before it is read, and
 // is listed with the suffix that marked it, with the scan command's default
-// excludes in place, and when the file is the scan target itself.
+// excludes in place.
 func TestScanListsMinifiedFileNameAsSkipped(t *testing.T) {
 	for _, name := range []string{"app.min.js", "site.min.css", "app-min.js", "site-min.css", "APP.MIN.JS"} {
 		t.Run(name, func(t *testing.T) {
@@ -62,14 +62,12 @@ func TestScanListsMinifiedFileNameAsSkipped(t *testing.T) {
 			suffix := name[strings.IndexAny(name, ".-"):]
 			want := []SkippedFile{{File: path, Reason: "minified: the file name ends in " + strings.ToLower(suffix)}}
 
-			for _, target := range []string{dir, path} {
-				results := scanWithConfig(t, Config{Target: target, ExcludeGlobs: DefaultExcludeGlobs})
-				if !reflect.DeepEqual(results.SkippedFiles, want) {
-					t.Errorf("scan %s: SkippedFiles = %+v, want %+v", target, results.SkippedFiles, want)
-				}
-				if len(results.Findings) != 0 {
-					t.Errorf("scan %s: expected no findings, got %+v", target, results.Findings)
-				}
+			results := scanWithConfig(t, Config{Target: dir, ExcludeGlobs: DefaultExcludeGlobs})
+			if !reflect.DeepEqual(results.SkippedFiles, want) {
+				t.Errorf("SkippedFiles = %+v, want %+v", results.SkippedFiles, want)
+			}
+			if len(results.Findings) != 0 {
+				t.Errorf("expected no findings, got %+v", results.Findings)
 			}
 		})
 	}

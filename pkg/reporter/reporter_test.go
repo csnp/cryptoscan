@@ -711,7 +711,7 @@ func TestFindingsByContextAgreesWithJSON(t *testing.T) {
 			switch rest {
 			case "reported":
 				reported += n
-			case "withheld (--include-narrative shows them)":
+			case "withheld (scan --include-narrative shows them)":
 				withheld += n
 			default:
 				t.Errorf("include-narrative=%v: %s line ends %q", include, kind, rest)

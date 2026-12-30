@@ -31,9 +31,9 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 | Flag | Description |
 |------|-------------|
 | `-f, --format string` | Output format: text, json, csv, sarif, cbom (default "text") |
-| `-o, --output string` | Output file (default: stdout) |
+| `-o, --output string` | Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file |
 | `-i, --include string` | File patterns to include (comma-separated) |
-| `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern is matched against the path from the scan root (`src/*.pb.go`) |
+| `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern, or one that starts with `./`, is matched against the path from the scan root (`src/*.pb.go`, `./setup.py`, `./vendor/*`) |
 | `-d, --max-depth int` | Maximum directory depth (0 = unlimited): 1 scans only the files directly in the target, 2 adds the files in its subdirectories, and so on |
 | `-g, --group-by string` | Group the text report by: file |
 | `-c, --context int` | Lines of source to show before and after each finding, in text and JSON output (default 3) |
@@ -44,7 +44,6 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 | `--include-quantum-safe` | Include the SHA-2 and AES findings left out by default, which the report classes as PARTIAL |
 | `--include-narrative` | Include algorithms named in prose, log messages, documentation and config keys |
 | `--include-skipped` | Scan the directories left out by default, such as `.git`, `node_modules`, `vendor`, `dist`, `build`, `examples` and `testdata` |
-| `--include-reports` | Scan as source the files left out because they start like a CryptoScan report |
 | `-v, --verbose` | Show all findings including imports, the SHA-2 and AES findings left out by default, and narrative mentions |
 | `--no-color` | Disable colored output |
 | `--pretty` | Pretty print JSON output |
@@ -56,7 +55,7 @@ CI/CD flags:
 |------|-------------|
 | `--ignore string` | Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*") |
 | `--ignore-category string` | Categories to ignore (comma-separated, e.g., "Certificate,Library Import") |
-| `--fail-on string` | Exit non-zero if findings at this severity or higher (info, low, medium, high, critical), if any file could not be analyzed, or if a config file found without --config removed a finding at this severity or higher. When neither this flag nor failOn in the config file is set, the scan exits 1 when any finding is CRITICAL |
+| `--fail-on string` | Exit non-zero if findings at this severity or higher (info, low, medium, high, critical), if any file or directory could not be read or analyzed, or if a config file found without --config removed a finding at this severity or higher. When neither this flag nor failOn in the config file is set, the scan exits 1 when any finding is CRITICAL |
 | `--baseline string` | Baseline JSON file - only report new findings |
 | `--config string` | Config file path (default: auto-detect .cryptoscan.yaml) |
 | `--no-config` | Do not read a config file; use only command-line options |
@@ -87,7 +86,7 @@ A user name and password written into the URL itself are on the command line of 
 | Code | When |
 |------|------|
 | `0` | The scan finished and none of the cases listed for `1` applies. |
-| `1` | Without `--fail-on`: at least one CRITICAL finding. With `--fail-on <severity>`: at least one finding at that severity or higher, a file that could not be analyzed, or a config file found without `--config` that removed a finding at that severity or higher. Also any error, such as a missing path, a baseline file that cannot be read or, with `--fail-on`, a config file found without `--config` that does not parse. |
+| `1` | Without `--fail-on`: at least one CRITICAL finding. With `--fail-on <severity>`: at least one finding at that severity or higher, a file or directory that could not be read or analyzed, or a config file found without `--config` that removed a finding at that severity or higher. Also any error, such as a missing path, a baseline file that cannot be read or, with `--fail-on`, a config file found without `--config` that does not parse. |
 
 By default the scan exits 1 on any CRITICAL finding and 0 otherwise. `--fail-on` replaces that default, and a `failOn` key in `.cryptoscan.yaml` does the same when the flag is not given. Findings removed by `--baseline`, `--ignore` or `--ignore-category` do not count.
 
@@ -104,14 +103,13 @@ non-zero only when the scan or the write fails. To fail a build on findings,
 use cryptoscan gate.
 
 Flags:
-  -o, --output string           Output file (default: stdout)
+  -o, --output string           Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file
   -i, --include string          File patterns to include (comma-separated globs)
-  -e, --exclude string          File patterns to exclude (comma-separated globs)
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --ignore-category string  Categories to ignore (e.g., "Certificate,Library Import")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
-      --include-reports         Scan as source the files left out because they start like a CryptoScan report
 ```
 
 ```
@@ -126,12 +124,12 @@ Flags:
       --fail-on string          Exit 1 if findings at this severity or higher (default "high")
       --baseline string         Baseline JSON file - only report new findings
   -f, --format string           Output format: text, json, sarif (default "text")
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --ignore-category string  Categories to ignore (e.g., "Certificate,Library Import")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --no-config               Do not read a config file; use only command-line options
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
-      --include-reports         Scan as source the files left out because they start like a CryptoScan report
       --no-color                Disable colored output
 ```
 
@@ -149,11 +147,10 @@ fail a build on findings, use cryptoscan gate.
 Flags:
   -f, --format string           Output format: text, json (default "text")
   -i, --include string          File patterns to include (comma-separated globs)
-  -e, --exclude string          File patterns to exclude (comma-separated globs)
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
-      --include-reports         Scan as source the files left out because they start like a CryptoScan report
       --no-color                Disable colored output
 ```
 

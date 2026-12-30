@@ -125,7 +125,7 @@ func VerifyCommand(f *types.Finding) string {
 		return ""
 	}
 	if f.FindingType == types.FindingTypeDependency && f.Match != "" {
-		return fmt.Sprintf("grep -n -F -e %s %s", shellQuote(f.Match), shellPath(f.File))
+		return fmt.Sprintf("grep -n -F -e %s %s", ShellQuote(f.Match), shellPath(f.File))
 	}
 	if f.Line < 1 {
 		return ""
@@ -160,17 +160,18 @@ func shellPath(p string) string {
 	if strings.HasPrefix(p, "-") {
 		p = "./" + p
 	}
-	return shellQuote(p)
+	return ShellQuote(p)
 }
 
-// shellQuote returns s unchanged when every character is safe in a POSIX
-// shell word, and single-quoted otherwise.
-func shellQuote(s string) string {
+// ShellQuote returns s unchanged when every character is safe in a POSIX
+// shell word, and single-quoted otherwise. zsh gives "=" at the start of a word
+// a meaning of its own.
+func ShellQuote(s string) string {
 	if s == "" {
 		return "''"
 	}
-	for _, c := range s {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("_-./+,:@%=", c)) {
+	for i, c := range s {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune("_-./+,:@%=", c)) || c == '=' && i == 0 {
 			return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 		}
 	}

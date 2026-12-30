@@ -229,3 +229,25 @@ func TestNoColorVariableIsHonoured(t *testing.T) {
 		}
 	}
 }
+
+// The change log lists, in one place, what a user of 1.5.0 may notice, with a
+// next step in each entry.
+func TestChangelogListsWhatToDoWhenUpgrading(t *testing.T) {
+	_, list, found := strings.Cut(readFile(t, "../../CHANGELOG.md"), "\n### Upgrading from 1.5\n")
+	if !found {
+		t.Fatal("CHANGELOG.md has no section Upgrading from 1.5")
+	}
+	list, _, _ = strings.Cut(list, "\n### ")
+	list = strings.Join(strings.Fields(list), " ")
+	for _, topic := range []string{
+		"`.cryptoscan.yaml`", "`license_check.py`", "`createCipher`", "`ruleId`", "`guidance`", "`--exclude ./name`",
+		"`gate README.md`", "`metadata.component`", "`--max-depth`", "`--context`", "cannot be read", "`UNSCORED`",
+		"`baseline:`", "save the baseline again", "`RSA-1024`", "`protocol`", "`Hardcoded Key Size`",
+		"`scan --fail-on`", "`ignore.files`", "standard error", "`metadata.scanRoot`",
+		"`src/**/*.pb.go`", "`--include src`", "`sign_docs.py`", "`skippedKinds`", "`Dependencies`",
+	} {
+		if !strings.Contains(list, topic) {
+			t.Errorf("Upgrading from 1.5 does not name %s", topic)
+		}
+	}
+}

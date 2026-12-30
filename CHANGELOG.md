@@ -5,6 +5,85 @@ All notable changes to CryptoScan are recorded here. This project follows
 
 ## [Unreleased]
 
+### Upgrading from 1.5
+
+What you may notice when you come from 1.5.0, and what to do. The entries
+below give the details.
+
+- **`gate` and `scan --fail-on` with a `.cryptoscan.yaml` that you did not
+  name.** The run exits 1 when that file removed a finding at or above the
+  threshold, or does not parse, and `gate` does not take a `failOn` above high
+  from it. Pass `--config <path>` to use the file, or `--no-config` to leave it
+  out. Fix a file that does not parse.
+- **More files are searched**, such as `license_check.py`. A gate can fail on a
+  finding that was there before. Fix it, or accept it with a `--baseline`.
+- **There are new patterns**, such as Node.js `createCipher`,
+  `rejectUnauthorized: false` and OpenSSL `ECDSA_do_sign`. A gate can fail on
+  them too. Fix the finding, accept it with a `--baseline`, or leave the
+  pattern out with `--ignore <ID>`.
+- **Each library in a manifest is listed**, where 1.5.0 listed one per manifest.
+  A gate can fail on the others, also with a baseline saved by 1.5.0. Look at
+  them, then save the baseline again.
+- **A `package.json` list under `Dependencies`, with a capital letter, is not
+  read**, as npm does not read it. A gate that failed on a library there can
+  pass. If the project uses the library, write the key as `dependencies`.
+- **A relative `baseline:` in a config file is read from that file's folder.**
+  1.5.0 read it from the working directory. `baseline: ci/baseline.json` in
+  `ci/cs.yaml` now stops with `no such file or directory`. Write
+  `baseline: baseline.json`.
+- **A file that cannot be read, or a `package.json` that cannot be decoded,
+  fails `gate` and `scan --fail-on`.** Fix the file, or leave it out with
+  `--exclude`.
+- **`gate README.md` exits 1**, and so do `gate` and `scan --fail-on` on any
+  other single file that is not searched because of its name. Run them on the
+  folder.
+- **`--exclude ./name` leaves out only that path in the scanned folder.** It
+  left out every file with that name. To do that, write `--exclude name`. The
+  same goes for `ignore.files` in a config file.
+- **`**` in `--exclude` and `ignore.files` stands for any number of folders,
+  including none.** It stood for exactly one. `src/**/*.pb.go` now also leaves
+  out `src/x.pb.go` and `src/api/v1/z.pb.go`, and `**/*` leaves out every file.
+  Look at the number of files in the report, and write a narrower pattern if it
+  is lower than you expect.
+- **`--include` takes a folder or a path.** `--include src` and
+  `--include "src/*"` scanned nothing on their own, and now bring in every file
+  under each folder named `src`. Write `./src` for the one at the top.
+- **One file named like `sign_docs.py` is reported.** `scan` and `gate` on that
+  file dropped its findings and exited 0. A HIGH or CRITICAL one now fails the
+  gate. Fix it, or accept it with a `--baseline`.
+- **`--max-depth` and `--context` work.** 1.5.0 ignored them. A scan with
+  `--max-depth 1` reads only the files directly in the folder and can find
+  less. Remove the option to search everything. A negative number is an error.
+- **`--group-by` with a value other than `file`, `severity`, `category` or
+  `quantum` is an error.** Correct the value or remove the option. The last
+  three, and `--git-history`, have no effect, as in 1.5.0. A line on standard
+  error says so. You can remove them.
+- **`--ignore`, `--ignore-category` and `--min-severity` also apply to
+  libraries in manifests.** A gate that failed on a library can pass. To have
+  it back, take its ID or category out of the option, or lower the severity.
+- **SARIF: `ruleId` is the pattern ID**, as in `RSA-001`, where it was
+  `RSA-001-2-6`. Code scanning treats these as other rules, so expect alerts to
+  close and open again once, and dismiss again those you had dismissed.
+- **JSON: advice on a finding that needs no change is in `guidance`**, and its
+  `fix` is empty. Read `guidance` too, or read `remediation`, which has the
+  text in both cases.
+- **JSON has new keys**, such as `severityName` and `skippedKinds`. If your
+  reader stops at a key that it does not know, allow them.
+- **JSON: a scan of a repository address gives each `file` from the top of the
+  repository**, and has no `metadata.scanRoot`. Remove any step that cuts the
+  temporary folder off the paths.
+- **With `-f json`, notes about files that were not scanned go to standard
+  error.** Do not join the two streams with `2>&1`.
+- **A report with nothing to score shows no score**, where it showed
+  `0.0% [CRITICAL]`. In JSON the level is `UNSCORED`. Read
+  `migrationScore.totalCount` first: when it is 0, there is no score.
+- **CBOM: `metadata.component` is the project that was scanned.** It has no
+  `description`. Read the score and its level, when there is
+  one, from `metadata.properties`.
+- **CBOM: some components change.** A finding with a key size has its own, such
+  as `RSA-1024`. `TLS` has the `assetType` `protocol`. `Hardcoded Key Size` and
+  `Post-Quantum Crypto Library` are gone. Compare one new CBOM with your last.
+
 ### Added
 
 - **A finding says which parameter set or AES key length its line names.**

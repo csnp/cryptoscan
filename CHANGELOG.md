@@ -511,6 +511,25 @@ All notable changes to CryptoScan are recorded here. This project follows
   report, and a HIGH or CRITICAL one fails `gate`. A translated document whose
   language code is also an ending of source files, such as `README.cs` or
   `README.pl`, is scanned as source too; `--exclude` leaves it out.
+- **A report with nothing to score prints no score.** A project without
+  cryptography, and a report whose findings are all in the baseline, got a
+  migration readiness of `0.0% [CRITICAL]` and the advice "No cryptographic
+  assets discovered". The box now says `No findings to score, so there is no
+  score.` and how many files were read, in the `scan`, `gate` and `pqc`
+  reports. A report that is empty because of a baseline ends with, for
+  example, `No new findings: 3 findings are in the baseline`. When findings
+  were withheld, are below `--min-severity`, or are left out by `--ignore` or
+  `--ignore-category`, the report says that, with or without a baseline, and
+  has no check mark. Library imports, SHA-2 and AES findings, which are left
+  out by default, do not remove the check mark after a baseline. When there is
+  no other reason and library imports, or
+  SHA-2 and AES findings, are left out by default, it says so and gives the
+  command that shows them. All of these ended with
+  `No cryptographic findings detected`. `narrativeSuppressedCount` in JSON
+  keeps its number when a baseline is used, where it became 0. In JSON every
+  `migrationScore` key is still there: `score` and `totalCount` are 0, and
+  `level` is `UNSCORED` where it was `CRITICAL`
+  ([#85](https://github.com/csnp/cryptoscan/issues/85)).
 - **Source piped to a scan is read from its first byte.** When the target is a
   pipe, as in `git show HEAD:server.crt | cryptoscan gate /dev/stdin`,
   releases 1.0.0 to 1.5.0 lose the first eight bytes it holds to the check for

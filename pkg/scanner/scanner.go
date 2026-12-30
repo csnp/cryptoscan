@@ -358,6 +358,15 @@ type Results struct {
 	// and is not held here. It is not part of the JSON report.
 	ConfigWithheld []Finding `json:"-"`
 
+	// BaselineAccepted is how many findings the baseline took out of the
+	// report, so that an empty report is not read as a project without
+	// cryptography. It is not part of the JSON report.
+	BaselineAccepted int `json:"-"`
+
+	// LeftOut says which options and defaults left out something that the scan
+	// found, for the same reason. It is not part of the JSON report.
+	LeftOut LeftOut `json:"-"`
+
 	// UnanalyzedFiles lists files and directories that could not be read, files
 	// whose analysis stopped on an internal error, and dependency manifests
 	// that could not be decoded. A target that is one file or a pipe is listed
@@ -587,6 +596,9 @@ type Scanner struct {
 	// the report because the path of their file names it as documentation.
 	documentationWithheld []WithheldFinding
 
+	// leftOut is what Results.LeftOut says.
+	leftOut LeftOut
+
 	// unanalyzed and skipped hold what Results.UnanalyzedFiles and
 	// Results.SkippedFiles list, kinds what Results.SkippedKinds counts, and
 	// docsDirs the documentation among them by its directory.
@@ -814,6 +826,7 @@ func (s *Scanner) Scan() (*Results, error) {
 		UnanalyzedFiles: unanalyzed,
 		SkippedFiles:    skipped,
 
+		LeftOut:               s.leftOut,
 		SkippedDependencyDirs: dependencyDirs,
 		Skipped:               skippedDirs,
 		SkippedKinds:          s.skippedKinds(),
@@ -1734,18 +1747,20 @@ func (s *Scanner) scanFile(path string) error {
 				continue
 			}
 
-			// Apply noise reduction filters
-			if !s.shouldIncludeFinding(m) {
+			// Check for pattern-specific inline ignore (e.g., cryptoscan:ignore RSA-001)
+			if s.hasPatternSpecificIgnore(line, allLines, lineNum, m.ID) {
 				continue
 			}
 
 			// Check if pattern ID or category should be ignored (CI/CD flexibility)
 			if s.shouldIgnorePattern(m.ID, m.Category) {
+				s.noteLeftOut(&s.leftOut.Ignored)
 				continue
 			}
 
-			// Check for pattern-specific inline ignore (e.g., cryptoscan:ignore RSA-001)
-			if s.hasPatternSpecificIgnore(line, allLines, lineNum, m.ID) {
+			// Apply noise reduction filters
+			if !s.shouldIncludeFinding(m) {
+				s.noteLeftOutByDefault(m, line, fileCtx)
 				continue
 			}
 
@@ -1756,6 +1771,7 @@ func (s *Scanner) scanFile(path string) error {
 
 			// Apply severity filter
 			if m.Severity < s.config.MinSeverity {
+				s.noteLeftOut(&s.leftOut.BelowMinSeverity)
 				continue
 			}
 
@@ -2108,9 +2124,11 @@ func (s *Scanner) scanDependencyFile(path string, source io.Reader, countScanned
 		// match. An ignore pattern is matched against the finding's ID, which
 		// starts with the pattern ID, as for a match in a source file.
 		if s.shouldIgnorePattern(finding.ID, finding.Category) {
+			s.noteLeftOut(&s.leftOut.Ignored)
 			continue
 		}
 		if finding.Severity < s.config.MinSeverity {
+			s.noteLeftOut(&s.leftOut.BelowMinSeverity)
 			continue
 		}
 		if rule, ok := s.configRuleFor(finding); ok {
@@ -2227,6 +2245,49 @@ func (s *Scanner) shouldIncludeFinding(f types.Finding) bool {
 	}
 
 	return true
+}
+
+// LeftOut says, for each option or default that keeps findings out of a report
+// without a count, whether it kept one out.
+type LeftOut struct {
+	Ignored          bool // by Config.IgnoreIDs or Config.IgnoreCategories
+	BelowMinSeverity bool // by Config.MinSeverity
+	Imports          bool // a library import, which Config.IncludeImports adds
+	QuantumSafe      bool // an SHA-2 or AES finding, which Config.IncludeQuantumSafe adds
+	DefaultBelowMin  bool // one of these two that is also below the minimum severity
+}
+
+// noteLeftOut records in reason, a field of s.leftOut, that a match was left
+// out for it.
+func (s *Scanner) noteLeftOut(reason *bool) {
+	s.mu.Lock()
+	*reason = true
+	s.mu.Unlock()
+}
+
+// noteLeftOutByDefault records that a match was left out as a library import or
+// as an SHA-2 or AES finding. The option for it does not bring back a match that
+// is also below the minimum severity, so that has a field of its own. A match
+// that another rule leaves out as well is not recorded.
+func (s *Scanner) noteLeftOutByDefault(m Finding, line string, fileCtx *analyzer.FileContext) {
+	if s.namedAsDocumentation(m) {
+		return
+	}
+	rule, removed := s.configRuleFor(m)
+	if removed && rule != configRuleMinSeverity {
+		return
+	}
+	if _, narrative := s.evidenceKind(m, line, fileCtx); narrative && !s.config.IncludeNarrative {
+		return
+	}
+	switch {
+	case removed || m.Severity < s.config.MinSeverity:
+		s.noteLeftOut(&s.leftOut.DefaultBelowMin)
+	case m.Category == "Library Import":
+		s.noteLeftOut(&s.leftOut.Imports)
+	default:
+		s.noteLeftOut(&s.leftOut.QuantumSafe)
+	}
 }
 
 // shouldIgnorePattern checks if a finding should be ignored based on config

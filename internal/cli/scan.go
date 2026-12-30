@@ -585,6 +585,7 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 		withheld := results.ConfigWithheld
 		var accepted []bool
 		results.Findings, accepted = applyBaseline(results.Findings, withheld, results.Metadata[scanner.MetadataScanRoot], baseline)
+		results.BaselineAccepted = len(before) - len(results.Findings)
 		if results.Config != nil {
 			// A finding the config file removed that the baseline accepts
 			// would not be in the report without the file either.
@@ -605,7 +606,9 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 			results.Config.FindingsRemoved.BySeverity = results.Config.FindingsRemoved.BySeverity.Plus(bySeverity)
 		}
 		// Recalculate summary and migration score after filtering
+		narrative := results.Summary.NarrativeSuppressed
 		results.Summary = calculateSummary(results.Findings)
+		results.Summary.NarrativeSuppressed = narrative
 		results.Summary.DocumentationSuppressed = countWithheldDocumentation(before, results, baseline)
 		results.MigrationScore = analyzer.CalculateMigrationScoreForRoot(results.Findings, results.ScanRoot)
 	}

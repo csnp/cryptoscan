@@ -172,6 +172,7 @@ var notFromGate = map[string]string{
 	"--max-depth must be 0 (unlimited) or a positive number, not %d":           "printed for a value of --max-depth",
 	"--context must be 0 or a positive number, not %d":                         "printed for a value of --context",
 	"cryptoscan: --group-by %s has no effect. The value that has one is %s.\n": "printed for a value of --group-by",
+	" is below --min-severity":                                                 "gate has no --min-severity to leave a finding out with",
 	"unknown --category %q (valid: %s)":                                        "printed by patterns",
 	"unknown --quantum %q (valid: %s)":                                         "printed by patterns",
 }

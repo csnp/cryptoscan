@@ -624,7 +624,7 @@ func rootName(volume string) string {
 
 // migrationReadiness returns the migration score and its risk level as
 // properties. It returns none when the results hold no score, and none when no
-// finding was counted for it: the score is then 0 and the level CRITICAL, which
+// finding was counted for it: the score is then 0 and stands for no score, which
 // a reader of the CBOM would take for a result.
 func migrationReadiness(score *types.MigrationScore) []cbomProperty {
 	if score == nil || score.TotalCount == 0 {

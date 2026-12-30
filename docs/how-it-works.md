@@ -138,7 +138,7 @@ DSA is not detected: standalone DSA key generation matches no pattern. The RSA-0
 
 The score formula: `(Safe + Hybrid×0.8 + Partial×0.3) / Total × 100`
 
-The report labels the score with a risk level: CRITICAL when any finding is CRITICAL or the score is below 25%, HIGH below 50%, MEDIUM below 75%, and LOW from 75% up. The levels are set by `DetermineRiskLevel` in `pkg/analyzer/scoring.go`. A target with no cryptography in it scores `0.0% [CRITICAL]`; nothing was measured, so read that as an absence of evidence rather than a risk.
+The report labels the score with a risk level: CRITICAL when any finding is CRITICAL or the score is below 25%, HIGH below 50%, MEDIUM below 75%, and LOW from 75% up. The levels are set by `DetermineRiskLevel` in `pkg/analyzer/scoring.go`. A report with no findings to score, such as that of a project without cryptography or one whose findings are all in the baseline, has no score. The panel says so and gives the number of files that were read. In JSON, `migrationScore.totalCount` and `migrationScore.score` are 0 then and `migrationScore.level` is `UNSCORED`. Releases 1.1.0 to 1.5.0 print `0.0% [CRITICAL]` for such a report.
 
 The same panel shows the QRAMM Dimension 1 practice levels. What `cryptoscan scan .` printed in `crypto-samples/`, built from the v1.4.0 tag on 2026-10-16, trimmed to the score and QRAMM rows:
 

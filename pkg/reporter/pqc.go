@@ -92,8 +92,12 @@ func (r *PQCReporter) Generate(results *scanner.Results) (string, error) {
 	// The readiness lines are the scan report's own, so the two never differ.
 	if score := results.MigrationScore; score != nil {
 		b.WriteString(t.color(colorBold+colorCyan, "┌─ QUANTUM MIGRATION READINESS ──────────────────────────────────┐\n"))
-		t.writeScoreLine(&b, score)
-		t.writeQRAMMLevels(&b, score)
+		if score.TotalCount == 0 {
+			t.writeNoScore(&b, score, results.FilesScanned)
+		} else {
+			t.writeScoreLine(&b, score)
+			t.writeQRAMMLevels(&b, score)
+		}
 		b.WriteString(t.color(colorBold+colorCyan, "└─────────────────────────────────────────────────────────────────┘\n"))
 		b.WriteString("\n")
 	}

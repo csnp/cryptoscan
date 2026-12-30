@@ -310,7 +310,7 @@ func (f *Finding) Priority() int {
 // MigrationScore represents the overall quantum migration readiness
 type MigrationScore struct {
 	Score           float64         `json:"score"`                    // 0-100 percentage
-	Level           string          `json:"level"`                    // Risk level: CRITICAL, HIGH, MEDIUM, LOW
+	Level           string          `json:"level"`                    // Risk level: CRITICAL, HIGH, MEDIUM, LOW; UNSCORED when TotalCount is 0
 	SafeCount       int             `json:"safeCount"`                // Quantum-safe findings
 	HybridCount     int             `json:"hybridCount"`              // Hybrid crypto findings
 	PartialCount    int             `json:"partialCount"`             // Quantum-partial findings

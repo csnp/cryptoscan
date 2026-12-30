@@ -120,7 +120,7 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 
 	// Migration Readiness Score (the key feature)
 	if results.MigrationScore != nil {
-		r.writeMigrationScore(&b, results.MigrationScore)
+		r.writeMigrationScore(&b, results.MigrationScore, results.FilesScanned)
 	}
 
 	// Scan metadata in a box
@@ -226,7 +226,7 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 		}
 	}
 	b.WriteString(fmt.Sprintf("      %-12s %d\n", "Total", quantumTotal))
-	if results.MigrationScore != nil && quantumTotal > 0 {
+	if results.MigrationScore != nil && results.MigrationScore.TotalCount > 0 && quantumTotal > 0 {
 		if n := results.MigrationScore.TrustFindings; n > 0 {
 			// The box leaves the trust findings out, so "the same findings"
 			// would not be true without naming them.
@@ -254,7 +254,18 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 		switch {
 		case results.FilesScanned == 0:
 			b.WriteString(r.color(colorYellow, "  "+NothingScanned(results.ScanTarget)+"\n"))
-		case len(results.UnanalyzedFiles) > 0 || results.Config.Any() || results.Summary.DocumentationSuppressed > 0:
+		// These come before the baseline: a check mark would say that nothing is
+		// new, and what was left out can be.
+		case len(results.UnanalyzedFiles) > 0 || results.Config.Any() || results.Summary.DocumentationSuppressed > 0 ||
+			results.Summary.NarrativeSuppressed > 0 || results.LeftOut.Ignored || results.LeftOut.BelowMinSeverity:
+			b.WriteString(r.color(colorYellow, "  ! "+noFindingsHeadline(results)+"\n"))
+		case results.BaselineAccepted > 0:
+			verb := "are"
+			if results.BaselineAccepted == 1 {
+				verb = "is"
+			}
+			b.WriteString(r.color(colorGreen, fmt.Sprintf("  ✓ No new findings: %s %s in the baseline\n", findingCount(results.BaselineAccepted), verb)))
+		case results.LeftOut.Imports || results.LeftOut.QuantumSafe || results.LeftOut.DefaultBelowMin:
 			b.WriteString(r.color(colorYellow, "  ! "+noFindingsHeadline(results)+"\n"))
 		default:
 			b.WriteString(r.color(colorGreen, "  ✓ No cryptographic findings detected\n"))
@@ -646,9 +657,16 @@ func (r *TextReporter) writeConfigSummary(b *strings.Builder, results *scanner.R
 	}
 }
 
-func (r *TextReporter) writeMigrationScore(b *strings.Builder, score *scanner.MigrationScore) {
+// writeMigrationScore writes the readiness box for a scan that read files.
+func (r *TextReporter) writeMigrationScore(b *strings.Builder, score *scanner.MigrationScore, files int) {
 	// Migration Readiness Score box
 	b.WriteString(r.color(colorBold+colorCyan, "┌─ QUANTUM MIGRATION READINESS ──────────────────────────────────┐\n"))
+	if score.TotalCount == 0 {
+		r.writeNoScore(b, score, files)
+		b.WriteString(r.color(colorBold+colorCyan, "└─────────────────────────────────────────────────────────────────┘\n"))
+		b.WriteString("\n")
+		return
+	}
 	r.writeScoreLine(b, score)
 
 	// How the score was computed, with this scan's counts
@@ -704,6 +722,20 @@ func (r *TextReporter) writeMigrationScore(b *strings.Builder, score *scanner.Mi
 
 	b.WriteString(r.color(colorBold+colorCyan, "└─────────────────────────────────────────────────────────────────┘\n"))
 	b.WriteString("\n")
+}
+
+// writeNoScore writes what the readiness box holds when nothing was counted
+// for the score: that there is none, the trust findings it leaves out, if any,
+// and how many files the scan read.
+func (r *TextReporter) writeNoScore(b *strings.Builder, score *scanner.MigrationScore, files int) {
+	verb := "were"
+	if files == 1 {
+		verb = "was"
+	}
+	rows := wrapPhrases("", analyzer.MethodPhrases(score), migrationTextWidth)
+	for _, row := range append(rows, fmt.Sprintf("%s %s read.", countOf(files, "file", "files"), verb)) {
+		b.WriteString(r.color(colorCyan, "│") + fmt.Sprintf("  %-63s", row) + r.color(colorCyan, "│\n"))
+	}
 }
 
 // writeScoreLine writes the migration score bar and risk level, one line of

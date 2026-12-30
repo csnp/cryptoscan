@@ -7,6 +7,16 @@ All notable changes to CryptoScan are recorded here. This project follows
 
 ### Added
 
+- **A finding says which parameter set or AES key length its line names.**
+  JSON and SARIF findings carry it as `parameterSet`, such as `ML-KEM-1024`,
+  `SLH-DSA-SHA2-128s` or `AES-256`. In a CBOM it is the component's name
+  and its `parameterSetIdentifier`, so ML-KEM-768 and ML-KEM-1024 in one
+  project are two components, each with its own level. A line that names no
+  parameter set, or more than one, gives a finding for the family, such as
+  `ML-KEM`. A comment is not read for it, so `Kyber512` with
+  `# later ML-KEM-1024` after it is not given the level of ML-KEM-1024. The
+  exception is a line inside a comment of several lines that has no comment
+  marker of its own: it is read as code.
 - **JSON findings carry `patternId`, the ID of the pattern that raised the
   finding.** It is the ID `cryptoscan patterns list` prints, such as
   `MD5-001`, or `DEP-` followed by the library name for a crypto library in a
@@ -150,6 +160,15 @@ All notable changes to CryptoScan are recorded here. This project follows
 
 ### Changed
 
+- **JSON findings no longer carry `securityLevel.quantumSecurityBits`.** It was
+  worked out from the algorithm's name, and none of the standards the levels
+  come from gives that number.
+  `securityLevel` has `nistQuantumLevel`, with 0 when the algorithm meets
+  none of the NIST categories, and `classicalBits` where the standard gives a
+  number, so it is left out for DES, 3DES, ChaCha20 and SHA-1. A finding with
+  neither has no `securityLevel`. Upgrading: a filter on these numbers can find
+  nothing and gives no error. Filter on `severity` or `quantumRisk` instead,
+  which every finding has.
 - **With `--fail-on`, and under `gate`, a config file found without
   `--config` can no longer pass the run by removing findings or raising the threshold.**
   A `.cryptoscan.yaml` found in the scan target, or in a directory above it,
@@ -267,7 +286,8 @@ All notable changes to CryptoScan are recorded here. This project follows
   `classicalSecurityLevel` 80. One `RSA` component used to hold every RSA
   finding with the level of the first one, which on `crypto-samples` gave 80
   to all 15 occurrences; RSA findings with no recorded size now carry no
-  level. [CBOM fields](docs/cbom-fields.md) lists each field as it is now.
+  classical level, and `nistQuantumSecurityLevel` 0 as every RSA finding does.
+  [CBOM fields](docs/cbom-fields.md) lists each field as it is now.
 - **A CBOM names what was scanned in `metadata.component`.** CycloneDX defines
   that field as the component the BOM describes. Releases 1.1.0 to 1.5.0 wrote
   a summary of the result there, a `cryptographic-asset` named
@@ -461,6 +481,40 @@ All notable changes to CryptoScan are recorded here. This project follows
   did, as in `cryptoscan: exit code 1: 1 file could not be analyzed.`, and the
   text report says `No findings reported` in place of the line with the check
   mark.
+- **ML-KEM-1024 and ML-DSA-87 are written with NIST category 5, not 1.** A CBOM
+  gave every ML-KEM, ML-DSA and SLH-DSA component
+  `nistQuantumSecurityLevel` 1, whatever parameter set the source named. The
+  level is now the one FIPS 203, 204 or 205 gives the parameter set, and there
+  is none when the source does not name one. RSA, DSA, DH and elliptic-curve
+  components carry 0, which in CycloneDX says that they meet none of the
+  categories. Reported by an outside user in issue #122.
+
+- **A CBOM no longer carries a classical strength that the source does not
+  show.** AES with no key length was written with `classicalSecurityLevel` 256,
+  and so was a library that provides AES among other algorithms. The number of
+  bits is now written for AES with a named key length and for RSA with a 1024
+  or 2048-bit key, as in SP 800-57 Part 1. It is left out for everything else,
+  including ML-KEM, ML-DSA and SLH-DSA, whose standards give a category and no
+  number of bits. The JSON report and the CBOM now have the same values.
+  `docs/cbom-fields.md` lists each level with its source, and says why the
+  other algorithms have none. Reported by an outside user in issue #122.
+
+- **A project that uses the Falcon web framework is no longer reported as using
+  FN-DSA signatures.** `import falcon`, `falcon.API()` and `falcon` in a
+  `setup.py`, `setup.cfg`, `environment.yml`, `requirements.in` or `Dockerfile`
+  each gave a post-quantum finding, which also raised the migration readiness
+  score. Falcon is now reported with a parameter set, as in `falcon512`,
+  `Falcon-1024` and `pqcrypto.sign.falcon_512`, with some post-quantum
+  libraries and key types, or as the value of a signature setting, as in
+  `signature_algorithm: falcon`. `OQS_SIG_alg_falcon_512`, which was missed, is
+  found. The same is fixed for Kyber, also the name of a Go library for
+  elliptic curves and of a token exchange, and for LMS, also short for learning
+  management system. Upgrading: one of the three names in any other place no
+  longer gives a finding. That includes settings such as `algorithm: falcon`,
+  `signature_scheme: falcon`, `kem_type: kyber`, `kem_algorithms: [kyber]` and
+  `algorithms = ["kyber"]`, the build option `--enable-lms`, and libraries such
+  as the npm packages `falcon-crypto` and `kyber-crystals`, `lms-go` in Go and
+  `lms` in Python's `cryptography`. Reported by an outside user in issue #122.
 - **A baseline written by 1.4.0 accepts the reviewed findings in a file that
   did not move when every file it lists is in one subdirectory and most of
   them moved to the top of the tree.** In a tree where `tools/keys.py` holds

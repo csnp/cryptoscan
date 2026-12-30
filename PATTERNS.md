@@ -108,7 +108,7 @@ NIST-standardized algorithms resistant to quantum computer attacks.
 - SLH-DSA (FIPS 205) = SPHINCS+
 - FN-DSA (FIPS 206 draft) = Falcon
 
-**Names shared with other software**: Falcon is also a Python web framework, Kyber is also a Go library for elliptic curves, and LMS is also short for learning management system. Each of the three is reported with a parameter set, as in `falcon512`, `Kyber768` and `LMS_SHA256_M24_H10`, in a longer name such as `CRYSTALS-Kyber` or `HSS/LMS`, with a post-quantum library or call, or as the whole value of a setting that holds a key exchange or a signature algorithm, as in `kem: kyber` and `signature_algorithm: falcon`. The name alone, as in `import falcon` or `algorithm: falcon`, is not reported.
+**Names shared with other software**: Falcon is also a Python web framework, Kyber is also a Go library for elliptic curves, and LMS is also short for learning management system. Each of the three is reported with a parameter set, as in `falcon512`, `Kyber768` and `LMS_SHA256_M24_H10`, in a longer name such as `CRYSTALS-Kyber` or `HSS/LMS`, with some post-quantum libraries and calls, or as the whole value of a setting that holds a key exchange or a signature algorithm, as in `kem: kyber` and `signature_algorithm: falcon`. The name alone, as in `import falcon` or `algorithm: falcon`, is not reported.
 
 **Stateful Signatures Warning**: XMSS and LMS require careful state management. Each key can only sign a limited number of messages.
 

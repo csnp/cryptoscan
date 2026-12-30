@@ -144,6 +144,8 @@ and `pkg/strength/docs_test.go` checks that this page has the same ones.
   2026-12-29, and it does not give the categories. The categories of AES and
   the 0 of the classical public-key algorithms come from the initial public
   draft of Rev. 6 (December 2025), and can change before it is final.
+- A line inside a comment of several lines that has no comment marker of its
+  own is read as code, so a parameter set it names still gives a level.
 - For RSA with a 1024-bit key, SP 800-57 gives at most 80 bits.
 - AES-GCM and AES-ECB have the values of AES, because a mode has the strength
   of its block cipher (SP 800-57 Part 1 Rev. 5, section 5.6.1.1). That says

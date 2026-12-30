@@ -48,23 +48,23 @@ definition. The links for their fields therefore point into the
 
 | JSON path | Status | Written when | CycloneDX 1.6 | Set in `cbom.go` |
 |---|---|---|---|---|
-| `bomFormat` | emitted | Every CBOM. Value `CycloneDX`. | [bomFormat](https://cyclonedx.org/docs/1.6/json/#bomFormat) | 594 |
-| `specVersion` | emitted | Every CBOM. Value `1.6`. | [specVersion](https://cyclonedx.org/docs/1.6/json/#specVersion) | 595 |
-| `serialNumber` | emitted | Every CBOM. A random `urn:uuid` value, new on each run. | [serialNumber](https://cyclonedx.org/docs/1.6/json/#serialNumber) | 596, 817-825 |
-| `version` | emitted | Every CBOM. Value `1`. | [version](https://cyclonedx.org/docs/1.6/json/#version) | 597 |
-| `metadata.timestamp` | emitted | Every CBOM. The time of the run in UTC, RFC 3339. | [metadata.timestamp](https://cyclonedx.org/docs/1.6/json/#metadata_timestamp) | 599 |
-| `metadata.tools[].vendor` | emitted | Every CBOM. Value `CSNP`. | [tools, legacy form](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i1_items_vendor) | 602 |
-| `metadata.tools[].name` | emitted | Every CBOM. Value `CryptoScan`. | [tools, legacy form](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i1_items_name) | 603 |
-| `metadata.tools[].version` | emitted | Every CBOM. The CryptoScan version. | [tools, legacy form](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i1_items_version) | 604 |
-| `metadata.component.type` | emitted | Every CBOM. Value `file` for a single file, and `application` for a folder or a repository. | [type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_type) | 607, 633-637 |
-| `metadata.component.bom-ref` | emitted | Every CBOM. Value `scan-target`. | [bom-ref](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_bom-ref) | 607, 638 |
-| `metadata.component.name` | emitted | Every CBOM. What was scanned: the last element of the path to the folder or file, or the repository's URL without a user name, a password, a query and a fragment. An address such as `git@example.com:team/app.git` is written as given. A target such as `.`, `..` or `src/..` has the name of the folder it stands for, and a root directory is `/`, or the drive on Windows, such as `C:`. The rest of the path is not written. | [name](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_name) | 607, 628, 639, 651-698 |
-| `metadata.properties[].name` | emitted | When at least one finding was counted for the score. Two entries, `cryptoscan:migrationReadiness:score` and `cryptoscan:migrationReadiness:level`. | [metadata.properties](https://cyclonedx.org/docs/1.6/json/#metadata_properties) | 608, 709-710 |
-| `metadata.properties[].value` | emitted | With the name. The migration readiness score, a percentage with one decimal and no percent sign, such as `37.5`, and its risk level, `CRITICAL`, `HIGH`, `MEDIUM` or `LOW`. | [metadata.properties](https://cyclonedx.org/docs/1.6/json/#metadata_properties) | 608, 709-710 |
+| `bomFormat` | emitted | Every CBOM. Value `CycloneDX`. | [bomFormat](https://cyclonedx.org/docs/1.6/json/#bomFormat) | 519 |
+| `specVersion` | emitted | Every CBOM. Value `1.6`. | [specVersion](https://cyclonedx.org/docs/1.6/json/#specVersion) | 520 |
+| `serialNumber` | emitted | Every CBOM. A random `urn:uuid` value, new on each run. | [serialNumber](https://cyclonedx.org/docs/1.6/json/#serialNumber) | 521, 690-698 |
+| `version` | emitted | Every CBOM. Value `1`. | [version](https://cyclonedx.org/docs/1.6/json/#version) | 522 |
+| `metadata.timestamp` | emitted | Every CBOM. The time of the run in UTC, RFC 3339. | [metadata.timestamp](https://cyclonedx.org/docs/1.6/json/#metadata_timestamp) | 524 |
+| `metadata.tools[].vendor` | emitted | Every CBOM. Value `CSNP`. | [tools, legacy form](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i1_items_vendor) | 527 |
+| `metadata.tools[].name` | emitted | Every CBOM. Value `CryptoScan`. | [tools, legacy form](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i1_items_name) | 528 |
+| `metadata.tools[].version` | emitted | Every CBOM. The CryptoScan version. | [tools, legacy form](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i1_items_version) | 529 |
+| `metadata.component.type` | emitted | Every CBOM. Value `file` for a single file, and `application` for a folder or a repository. | [type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_type) | 532, 558-562 |
+| `metadata.component.bom-ref` | emitted | Every CBOM. Value `scan-target`. | [bom-ref](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_bom-ref) | 532, 563 |
+| `metadata.component.name` | emitted | Every CBOM. What was scanned: the last element of the path to the folder or file, or the repository's URL without a user name, a password, a query and a fragment. An address such as `git@example.com:team/app.git` is written as given. A target such as `.`, `..` or `src/..` has the name of the folder it stands for, and a root directory is `/`, or the drive on Windows, such as `C:`. The rest of the path is not written. | [name](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_name) | 532, 553, 564, 576-623 |
+| `metadata.properties[].name` | emitted | When at least one finding was counted for the score. Two entries, `cryptoscan:migrationReadiness:score` and `cryptoscan:migrationReadiness:level`. | [metadata.properties](https://cyclonedx.org/docs/1.6/json/#metadata_properties) | 533, 634-635 |
+| `metadata.properties[].value` | emitted | With the name. The migration readiness score, a percentage with one decimal and no percent sign, such as `37.5`, and its risk level, `CRITICAL`, `HIGH`, `MEDIUM` or `LOW`. | [metadata.properties](https://cyclonedx.org/docs/1.6/json/#metadata_properties) | 533, 634-635 |
 | `metadata.authors` | not emitted | The person or organization that ran the scan is not recorded. See F7. | [metadata.authors](https://cyclonedx.org/docs/1.6/json/#metadata_authors) | not in the reporter |
 | `metadata.manufacturer` | not emitted | See F7. | [metadata.manufacturer](https://cyclonedx.org/docs/1.6/json/#metadata_manufacturer) | not in the reporter |
 | `services[]` | not emitted | Declared and never assigned. See F8. | [services](https://cyclonedx.org/docs/1.6/json/#services) | declared at 43 |
-| `dependencies[]` | not emitted | The code links a hybrid construction to its parts only when the algorithm name carries both of them. No detection pattern produces such a name, so no dependency is written. See F3. | [dependencies](https://cyclonedx.org/docs/1.6/json/#dependencies) | 534-543, 573-591 |
+| `dependencies[]` | not emitted | The code links a hybrid construction to its parts only when the algorithm name carries both of them. No detection pattern produces such a name, so no dependency is written. See F3. | [dependencies](https://cyclonedx.org/docs/1.6/json/#dependencies) | 459-468, 498-516 |
 
 The reporter writes `metadata.tools` in the legacy form, an array of vendor,
 name and version. CycloneDX 1.6 still accepts that form and marks it
@@ -81,35 +81,92 @@ is the migration readiness score, as a `cryptographic-asset` named
 
 | JSON path | Status | Written when | CycloneDX 1.6 | Set in `cbom.go` |
 |---|---|---|---|---|
-| `components[].type` | emitted | Every component. Value `cryptographic-asset`. | [type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_type) | 474 |
-| `components[].bom-ref` | emitted | Every component. `crypto-<name>-<n>`, unique within one CBOM. | [bom-ref](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_bom-ref) | 470, 475 |
-| `components[].name` | emitted | Every component. The algorithm name, or the detection pattern's name when the finding names no algorithm, as for key material and certificates. When the pattern records a key size, the size is added to the name, as in `RSA-1024`, and each size is a component of its own. A protocol is a component per version, so two TLS components can share the name `TLS`. | [name](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_name) | 231-246, 467, 476 |
-| `components[].description` | emitted | Every component. The detection pattern's description. | [description](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_description) | 477 |
+| `components[].type` | emitted | Every component. Value `cryptographic-asset`. | [type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_type) | 410 |
+| `components[].bom-ref` | emitted | Every component. `crypto-<name>-<n>`, unique within one CBOM. | [bom-ref](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_bom-ref) | 406, 411 |
+| `components[].name` | emitted | Every component. The algorithm name, or the detection pattern's name when the finding names no algorithm, as for key material and certificates. A parameter set or key size the finding names is part of the name, as in `ML-KEM-1024`, `AES-256-GCM` and `RSA-1024`, and each is a component of its own. A protocol is a component per version, so two TLS components can share the name `TLS`. | [name](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_name) | 234-249, 403, 412 |
+| `components[].description` | emitted | Every component. The detection pattern's description. | [description](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_description) | 413 |
 | `components[].version` | not emitted | Declared and never assigned. See F2. | [version](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_version) | declared at 64 |
 | `components[].supplier` | not emitted | See F2. | [supplier](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_supplier) | not in the reporter |
-| `components[].cryptoProperties.assetType` | emitted | Every component. Findings in the `Certificate` category are written as `certificate`, findings in the `Secret Detection` category as `related-crypto-material`, findings in the `TLS/SSL` and `Deprecated Protocol` categories as `protocol`, and everything else as `algorithm`. A finding in the `Configuration`, `Library Import`, `PQC Library Import`, `Insecure Mode` or `Random Number Generation` category that names no algorithm, such as `Hardcoded Key Size`, `Post-Quantum Crypto Library`, `IV Derived From Key` or `Non-Cryptographic Random Number Generator`, is not a cryptographic asset and is not written as a component; the other formats still report it. A finding in one of those categories that names an algorithm, such as `AES-ECB` in `Insecure Mode`, is written. Findings in the `Trust` category are not written as components, whatever they name. | [assetType](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_assetType) | 461-466, 478-480, 163-209 |
-| `components[].cryptoProperties.algorithmProperties.primitive` | emitted | Algorithm assets whose finding names an algorithm. AES-GCM and ChaCha20-Poly1305 are written as `ae`, the CycloneDX value for authenticated encryption. | [primitive](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_primitive) | 509-513, 313-372 |
-| `components[].cryptoProperties.algorithmProperties.parameterSetIdentifier` | not emitted | Filled only when the algorithm name carries a parameter set, such as `ML-KEM-768`. The detection patterns report family names such as `ML-KEM`, so no scan reaches it. See F6. | [parameterSetIdentifier](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_parameterSetIdentifier) | 515-518 |
-| `components[].cryptoProperties.algorithmProperties.classicalSecurityLevel` | partial | Algorithm assets where the pattern records a key size, or where a level can be estimated from the name. Each recorded key size is a component of its own, so `RSA-1024` carries 80 and `RSA-2048` carries 112, and RSA findings with no recorded size carry no level. AES is written as 256 whatever key length the code uses. Omitted when neither gives a value. See F6. | [classicalSecurityLevel](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_classicalSecurityLevel) | 520-526, 435-451, 750-773 |
-| `components[].cryptoProperties.algorithmProperties.nistQuantumSecurityLevel` | partial | Quantum-safe algorithm assets. When the name carries no parameter set, the value written is 1, which can understate a stronger parameter set. Omitted for algorithms that are not quantum-safe. See F6. | [nistQuantumSecurityLevel](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_nistQuantumSecurityLevel) | 528-532, 387-433 |
+| `components[].cryptoProperties.assetType` | emitted | Every component. Findings in the `Certificate` category are written as `certificate`, findings in the `Secret Detection` category as `related-crypto-material`, findings in the `TLS/SSL` and `Deprecated Protocol` categories as `protocol`, and everything else as `algorithm`. A finding in the `Configuration`, `Library Import`, `PQC Library Import`, `Insecure Mode` or `Random Number Generation` category that names no algorithm, such as `Hardcoded Key Size`, `Post-Quantum Crypto Library`, `IV Derived From Key` or `Non-Cryptographic Random Number Generator`, is not a cryptographic asset and is not written as a component; the other formats still report it. A finding in one of those categories that names an algorithm, such as `AES-ECB` in `Insecure Mode`, is written. Findings in the `Trust` category are not written as components, whatever they name. | [assetType](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_assetType) | 397-402, 414-416, 165-211 |
+| `components[].cryptoProperties.algorithmProperties.primitive` | emitted | Algorithm assets whose finding names an algorithm. AES-GCM and ChaCha20-Poly1305 are written as `ae`, the CycloneDX value for authenticated encryption. | [primitive](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_primitive) | 445-450, 316-375 |
+| `components[].cryptoProperties.algorithmProperties.parameterSetIdentifier` | partial | Algorithm assets whose source line names one parameter set, AES key length or RSA key size: `1024` for `ML-KEM-1024`, `SHA2-128s` for `SLH-DSA-SHA2-128s`, `256` for `AES-256-GCM`, `2048` for `RSA-2048`. Omitted when the line names none, or more than one. A comment on the line is not read. See F6 for the sizes that are not read. | [parameterSetIdentifier](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_parameterSetIdentifier) | 449 |
+| `components[].cryptoProperties.algorithmProperties.classicalSecurityLevel` | partial | Algorithm assets that have a number of bits under [Security levels](#security-levels). Omitted for every other one, including AES when the line does not name a key length. | [classicalSecurityLevel](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_classicalSecurityLevel) | 454 |
+| `components[].cryptoProperties.algorithmProperties.nistQuantumSecurityLevel` | partial | Algorithm assets that have a category under [Security levels](#security-levels). The value 0, for classical public-key algorithms such as RSA, says that the algorithm meets none of the NIST categories. Omitted for every other one, including ML-KEM, ML-DSA and SLH-DSA when the line does not name a parameter set. | [nistQuantumSecurityLevel](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_nistQuantumSecurityLevel) | 455 |
 | `components[].cryptoProperties.algorithmProperties.executionEnvironment` | not emitted | Declared and never assigned. See F8. | [executionEnvironment](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_executionEnvironment) | declared at 91 |
 | `components[].cryptoProperties.algorithmProperties.implementationPlatform` | not emitted | Declared and never assigned. See F8. | [implementationPlatform](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_implementationPlatform) | declared at 92 |
 | `components[].cryptoProperties.algorithmProperties.certificationLevel` | not emitted | Declared and never assigned. See F8. | [certificationLevel](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_certificationLevel) | declared at 93 |
 | `components[].cryptoProperties.algorithmProperties.mode` | not emitted | Declared and never assigned. See F8. | [mode](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_mode) | declared at 94 |
 | `components[].cryptoProperties.algorithmProperties.padding` | not emitted | Declared and never assigned. See F8. | [padding](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_padding) | declared at 95 |
 | `components[].cryptoProperties.algorithmProperties.cryptoFunctions` | not emitted | Declared and never assigned. See F8. | [cryptoFunctions](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_algorithmProperties_cryptoFunctions) | declared at 96 |
-| `components[].cryptoProperties.certificateProperties` | not emitted | Certificate findings are written with `assetType` `certificate` and no properties block. See F5. | [certificateProperties](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_certificateProperties) | declared at 73 and 101-107 |
-| `components[].cryptoProperties.protocolProperties` | emitted | Protocol assets, that is TLS findings. | [protocolProperties](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties) | 546-555 |
-| `components[].cryptoProperties.protocolProperties.type` | emitted | Protocol assets. Value `tls`; the TLS patterns also match SSL versions, which are written as `tls` too. | [protocolProperties.type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties_type) | 548-550, 214-223 |
-| `components[].cryptoProperties.protocolProperties.version` | partial | Protocol assets whose match names TLS 1.0, 1.1, 1.2 or 1.3, written as `TLSv1.2`, `TLS_1_3`, `TLS-1.2` or `TLS13`. A match that names an SSL version gets no version. See F4. | [protocolProperties.version](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties_version) | 551-554, 794-809 |
-| `components[].cryptoProperties.protocolProperties.cipherSuites` | not emitted | Declared and never assigned. See F4. | [protocolProperties.cipherSuites](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties_cipherSuites) | declared at 112 |
-| `components[].cryptoProperties.relatedCryptoMaterialProperties.type` | emitted | Key material, that is findings in the `Secret Detection` category such as a private key header. Values come from the CycloneDX enum, and anything unrecognized is written as `unknown`. | [relatedCryptoMaterialProperties.type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_relatedCryptoMaterialProperties_type) | 500-505, 284-311 |
-| `components[].cryptoProperties.relatedCryptoMaterialProperties.size` | not emitted | Copied from the finding's key size, which no key material pattern records. See F6. | [relatedCryptoMaterialProperties.size](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_relatedCryptoMaterialProperties_size) | 503 |
+| `components[].cryptoProperties.certificateProperties` | not emitted | Certificate findings are written with `assetType` `certificate` and no properties block. See F5. | [certificateProperties](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_certificateProperties) | declared at 73 and 103-109 |
+| `components[].cryptoProperties.protocolProperties` | emitted | Protocol assets, that is TLS findings. | [protocolProperties](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties) | 471-480 |
+| `components[].cryptoProperties.protocolProperties.type` | emitted | Protocol assets. Value `tls`; the TLS patterns also match SSL versions, which are written as `tls` too. | [protocolProperties.type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties_type) | 473-475, 216-225 |
+| `components[].cryptoProperties.protocolProperties.version` | partial | Protocol assets whose match names TLS 1.0, 1.1, 1.2 or 1.3, written as `TLSv1.2`, `TLS_1_3`, `TLS-1.2` or `TLS13`. A match that names an SSL version gets no version. See F4. | [protocolProperties.version](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties_version) | 476-479, 667-682 |
+| `components[].cryptoProperties.protocolProperties.cipherSuites` | not emitted | Declared and never assigned. See F4. | [protocolProperties.cipherSuites](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_protocolProperties_cipherSuites) | declared at 114 |
+| `components[].cryptoProperties.relatedCryptoMaterialProperties.type` | emitted | Key material, that is findings in the `Secret Detection` category such as a private key header. Values come from the CycloneDX enum, and anything unrecognized is written as `unknown`. | [relatedCryptoMaterialProperties.type](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_relatedCryptoMaterialProperties_type) | 436-441, 287-314 |
+| `components[].cryptoProperties.relatedCryptoMaterialProperties.size` | not emitted | Copied from the finding's key size, which no key material pattern records. See F6. | [relatedCryptoMaterialProperties.size](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_relatedCryptoMaterialProperties_size) | 439 |
 | `components[].cryptoProperties.relatedCryptoMaterialProperties.state` | not emitted | Declared and never assigned. See F8. | [relatedCryptoMaterialProperties.state](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_relatedCryptoMaterialProperties_state) | declared at 84 |
-| `components[].cryptoProperties.oid` | partial | Algorithms whose name is in the OID table in `pkg/types/types.go`. Of the algorithm names the detection patterns report, only `RSA` is in that table today. See F6. | [oid](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_oid) | 492-495, 375-384 |
-| `components[].evidence.occurrences[].location` | emitted | Every component, once per occurrence. The file path relative to the scan root. | [location](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_evidence_occurrences_items_location) | 484, 562 |
-| `components[].evidence.occurrences[].line` | emitted | Every component, once per occurrence. | [line](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_evidence_occurrences_items_line) | 485, 563 |
-| `components[].evidence.occurrences[].symbol` | emitted | Every component, once per occurrence. The matched text. | [symbol](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_evidence_occurrences_items_symbol) | 486, 564 |
+| `components[].cryptoProperties.oid` | partial | Algorithms whose name is in the OID table in `pkg/types/types.go`. Of the algorithm names the detection patterns report, only `RSA` is in that table today. See F6. | [oid](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_cryptoProperties_oid) | 428-431, 378-387 |
+| `components[].evidence.occurrences[].location` | emitted | Every component, once per occurrence. The file path relative to the scan root. | [location](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_evidence_occurrences_items_location) | 420, 487 |
+| `components[].evidence.occurrences[].line` | emitted | Every component, once per occurrence. | [line](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_evidence_occurrences_items_line) | 421, 488 |
+| `components[].evidence.occurrences[].symbol` | emitted | Every component, once per occurrence. The matched text. | [symbol](https://cyclonedx.org/docs/1.6/json/#metadata_tools_oneOf_i0_components_items_evidence_occurrences_items_symbol) | 422, 489 |
+
+## Security levels
+
+`classicalSecurityLevel` and `nistQuantumSecurityLevel` hold only what a
+standard says about the algorithm. CryptoScan does not estimate a level for a
+family of algorithms, and does not work one out from the digits in a name. The JSON report has the same values, in `securityLevel` as
+`classicalBits` and `nistQuantumLevel`. They are in `pkg/strength/table.go`,
+and `pkg/strength/docs_test.go` checks that this page has the same ones.
+
+| Algorithm | Classical bits | NIST category | Source |
+|---|---|---|---|
+| `ML-KEM-512` | none | 1 | FIPS 203, section 8 |
+| `ML-KEM-768` | none | 3 | FIPS 203, section 8 |
+| `ML-KEM-1024` | none | 5 | FIPS 203, section 8 |
+| `ML-DSA-44` | none | 2 | FIPS 204, section 4, Table 1 |
+| `ML-DSA-65` | none | 3 | FIPS 204, section 4, Table 1 |
+| `ML-DSA-87` | none | 5 | FIPS 204, section 4, Table 1 |
+| `SLH-DSA-SHA2-128s`, `SLH-DSA-SHA2-128f`, `SLH-DSA-SHAKE-128s`, `SLH-DSA-SHAKE-128f`, `SLH-DSA-128s`, `SLH-DSA-128f` | none | 1 | FIPS 205, section 11, Table 2 |
+| `SLH-DSA-SHA2-192s`, `SLH-DSA-SHA2-192f`, `SLH-DSA-SHAKE-192s`, `SLH-DSA-SHAKE-192f`, `SLH-DSA-192s`, `SLH-DSA-192f` | none | 3 | FIPS 205, section 11, Table 2 |
+| `SLH-DSA-SHA2-256s`, `SLH-DSA-SHA2-256f`, `SLH-DSA-SHAKE-256s`, `SLH-DSA-SHAKE-256f`, `SLH-DSA-256s`, `SLH-DSA-256f` | none | 5 | FIPS 205, section 11, Table 2 |
+| `AES-128`, `AES-128-GCM`, `AES-128-ECB` | 128 | 1 | Bits: SP 800-57 Part 1 Rev. 5, section 5.6.1.1, Table 2. Category: SP 800-57 Part 1 Rev. 6 (initial public draft), section 4.6.1.1, Table 3 |
+| `AES-192`, `AES-192-GCM`, `AES-192-ECB` | 192 | 3 | Bits: SP 800-57 Part 1 Rev. 5, section 5.6.1.1, Table 2. Category: SP 800-57 Part 1 Rev. 6 (initial public draft), section 4.6.1.1, Table 3 |
+| `AES-256`, `AES-256-GCM`, `AES-256-ECB` | 256 | 5 | Bits: SP 800-57 Part 1 Rev. 5, section 5.6.1.1, Table 2. Category: SP 800-57 Part 1 Rev. 6 (initial public draft), section 4.6.1.1, Table 3 |
+| `RSA-1024` | 80 | 0 | Bits: SP 800-57 Part 1 Rev. 5, section 5.6.1.1, Table 2. Category: SP 800-57 Part 1 Rev. 6 (initial public draft), section 4.6.1.2 |
+| `RSA-2048` | 112 | 0 | Bits: SP 800-57 Part 1 Rev. 5, section 5.6.1.1, Table 2. Category: SP 800-57 Part 1 Rev. 6 (initial public draft), section 4.6.1.2 |
+| `RSA`, `DSA`, `DH`, `ECC` | none | 0 | SP 800-57 Part 1 Rev. 6 (initial public draft), section 4.6.1.2 |
+
+- FIPS 203, 204 and 205 give a category and no number of bits. They say that
+  security strength "is not described by a single number, such as '128 bits of
+  security.'"
+- SP 800-57 Part 1 Rev. 5 (May 2020) was the latest final edition on
+  2026-12-29, and it does not give the categories. The categories of AES and
+  the 0 of the classical public-key algorithms come from the initial public
+  draft of Rev. 6 (December 2025), and can change before it is final.
+- A line inside a comment of several lines that has no comment marker of its
+  own is read as code, so a parameter set it names still gives a level.
+- For RSA with a 1024-bit key, SP 800-57 gives at most 80 bits.
+- AES-GCM and AES-ECB have the values of AES, because a mode has the strength
+  of its block cipher (SP 800-57 Part 1 Rev. 5, section 5.6.1.1). That says
+  nothing about whether the mode is safe to use: ECB is reported as a finding
+  at every key length.
+
+These names carry no level:
+
+| Algorithm | Why it has no level |
+|---|---|
+| `ML-KEM`, `ML-DSA`, `SLH-DSA`, `AES`, `AES-GCM`, `AES-ECB` | The level depends on the parameter set or key length, and the line does not name one, or names several. This includes Kyber, Dilithium and SPHINCS+, which are reported under the names of the standards. The standards differ from those submissions, so `Kyber1024` is not given the level of ML-KEM-1024, also when a comment beside it names ML-KEM-1024. |
+| `LMS`, `XMSS` | SP 800-208 gives no category. The draft of SP 800-57 Part 1 Rev. 6 gives one for each hash length, and CryptoScan does not read the parameter set. |
+| `FN-DSA`, `FN-DSA-512`, `FN-DSA-1024`, `DES`, `RC4`, `Blowfish`, `ChaCha20`, `ChaCha20-Poly1305`, `XChaCha20` | None of the standards above gives it a strength. |
+| `3DES` | SP 800-57 Part 1 Rev. 5 gives at most 80 bits with two keys and 112 with three, and the name does not say which. |
+| `MD5`, `SHA-1`, `SHA-2`, `SHA-3`, `SHAKE`, `BLAKE2`, `BLAKE3` | The strength of a hash function depends on what the application needs from it (SP 800-57 Part 1 Rev. 5, section 5.6.1.2). |
+| `HMAC-MD5`, `HMAC-SHA1`, `HMAC-SHA2`, `HMAC-SHA3`, `KMAC`, `CMAC`, `GMAC`, `CBC-MAC`, `Poly1305`, `HKDF`, `PBKDF2`, `Argon2`, `scrypt`, `bcrypt` | The strength depends on the key or the secret it is given, which the source line does not show. |
+| `Hybrid-KEM`, `Hybrid-TLS`, `Composite-Signature` | It combines two algorithms, and the strength depends on how (FIPS 203, section 3.3). |
+| `TLS` | It is a protocol. |
+
+A cryptographic library that provides several algorithms is reported under all
+their names, and carries no level either.
 
 ## NTIA minimum elements
 
@@ -170,10 +227,14 @@ them has a date. An item keeps its number when an earlier one is done.
   `SSLv3`, gets no version.
 - **F5. Certificate properties for certificate findings.** Subject, issuer,
   validity dates and signature algorithm, where the certificate can be read.
-- **F6. Parameter sets, key sizes and identifiers.** The patterns report
-  algorithm families such as `ML-KEM` and `AES`, so the CBOM cannot carry a
-  parameter set, the size of detected key material, or an OID for most
-  algorithms, and the security levels it writes for a family are estimates.
+- **F6. Sizes and identifiers that are not read.** RSA key sizes other than
+  1024 and 2048 bits, the sizes of DSA and DH keys, elliptic curves, the
+  parameter sets of LMS and XMSS, and the size of detected key material are not
+  read from the source, so those components name no size. Most algorithms have
+  no entry in the OID table. A scan keeps one finding for each category on a
+  line, so a line that names two algorithms of one category gives a component
+  for one of them, and a line that names two parameter sets of one algorithm
+  gives a component with no level.
 - **F7. Record who produced the CBOM.** Write `metadata.authors` or
   `metadata.manufacturer`, so the BOM names the organization that ran the scan
   and not only the tool.

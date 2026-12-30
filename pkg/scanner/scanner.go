@@ -25,6 +25,7 @@ import (
 	"github.com/csnp/cryptoscan/pkg/analyzer"
 	"github.com/csnp/cryptoscan/pkg/config"
 	"github.com/csnp/cryptoscan/pkg/patterns"
+	"github.com/csnp/cryptoscan/pkg/strength"
 	"github.com/csnp/cryptoscan/pkg/types"
 	"github.com/csnp/cryptoscan/pkg/version"
 )
@@ -1625,6 +1626,14 @@ func (s *Scanner) scanFile(path string) error {
 		// file, so a pattern that decodes the block a match opens, such as a
 		// certificate, can read the lines after it.
 		matches := s.patterns.MatchInFile(allLines, lineNum-1, path, fileCtx, lineCtx)
+		code := ""
+		if len(matches) > 0 {
+			language := string(fileCtx.Language)
+			if fileCtx.Language == analyzer.LangUnknown {
+				language = filepath.Ext(path)
+			}
+			code = withoutComments(line, language)
+		}
 
 		for _, m := range matches {
 			// Apply confidence filter
@@ -1649,6 +1658,8 @@ func (s *Scanner) scanFile(path string) error {
 
 			// Add the source lines around the match, as many as the config asks for
 			m.SourceContext = s.extractSourceContext(allLines, lineNum, s.config.ContextLines)
+
+			m.ParameterSet = strength.ParameterSet(m.Algorithm, matchIn(code, &m), code)
 
 			// Apply severity filter
 			if m.Severity < s.config.MinSeverity {

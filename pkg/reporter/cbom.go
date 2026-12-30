@@ -9,12 +9,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/csnp/cryptoscan/pkg/analyzer"
 	"github.com/csnp/cryptoscan/pkg/scanner"
+	"github.com/csnp/cryptoscan/pkg/strength"
 	"github.com/csnp/cryptoscan/pkg/types"
 	"github.com/csnp/cryptoscan/pkg/version"
 )
@@ -86,16 +86,18 @@ type cbomRelatedCryptoMaterial struct {
 }
 
 type cbomAlgorithm struct {
-	Primitive                string   `json:"primitive,omitempty"`
-	ParameterSetIdentifier   string   `json:"parameterSetIdentifier,omitempty"`
-	ExecutionEnvironment     string   `json:"executionEnvironment,omitempty"`
-	ImplementationPlatform   string   `json:"implementationPlatform,omitempty"`
-	CertificationLevel       []string `json:"certificationLevel,omitempty"`
-	Mode                     string   `json:"mode,omitempty"`
-	Padding                  string   `json:"padding,omitempty"`
-	CryptoFunctions          []string `json:"cryptoFunctions,omitempty"`
-	ClassicalSecurityLevel   int      `json:"classicalSecurityLevel,omitempty"`
-	NISTQuantumSecurityLevel int      `json:"nistQuantumSecurityLevel,omitempty"`
+	Primitive              string   `json:"primitive,omitempty"`
+	ParameterSetIdentifier string   `json:"parameterSetIdentifier,omitempty"`
+	ExecutionEnvironment   string   `json:"executionEnvironment,omitempty"`
+	ImplementationPlatform string   `json:"implementationPlatform,omitempty"`
+	CertificationLevel     []string `json:"certificationLevel,omitempty"`
+	Mode                   string   `json:"mode,omitempty"`
+	Padding                string   `json:"padding,omitempty"`
+	CryptoFunctions        []string `json:"cryptoFunctions,omitempty"`
+	ClassicalSecurityLevel int      `json:"classicalSecurityLevel,omitempty"`
+	// A pointer, because 0 is a value here: the algorithm meets none of the
+	// NIST categories. A level that is not known is left out.
+	NISTQuantumSecurityLevel *int `json:"nistQuantumSecurityLevel,omitempty"`
 }
 
 type cbomCertificate struct {
@@ -223,11 +225,12 @@ func protocolType(category string) string {
 }
 
 // componentName returns the component a finding belongs to and the key that
-// merges findings into it. An algorithm with a key size is a component of its
-// own, such as RSA-1024 beside RSA-2048, so that each carries the security
-// level of its size; merged under one name, every RSA finding took the level
-// of whichever was found first. A protocol is keyed on its version as well,
-// so TLS 1.2 and TLS 1.3 each carry their own version.
+// merges findings into it. An algorithm with a parameter set or a key size is
+// a component of its own, such as ML-KEM-1024 beside ML-KEM-768 and RSA-1024
+// beside RSA-2048, so that each carries the security level of its set or
+// size; merged under one name, every RSA finding took the level of whichever
+// was found first. A protocol is keyed on its version as well, so TLS 1.2 and
+// TLS 1.3 each carry their own version.
 func componentName(f scanner.Finding, assetType string) (name, key string) {
 	name = f.Algorithm
 	if name == "" {
@@ -235,8 +238,8 @@ func componentName(f scanner.Finding, assetType string) (name, key string) {
 	}
 	switch assetType {
 	case "algorithm":
-		if size := strconv.Itoa(f.KeySize); f.KeySize > 0 && !strings.HasSuffix(name, size) {
-			name += "-" + size
+		if f.Algorithm != "" {
+			name = strength.Name(&f)
 		}
 		return name, name
 	case "protocol":
@@ -383,73 +386,6 @@ func getAlgorithmOID(algo string) string {
 	return ""
 }
 
-// getNISTQuantumLevel returns the NIST quantum security level (1-5) for an algorithm
-func getNISTQuantumLevel(algo string, quantum types.QuantumRisk) int {
-	algoUpper := strings.ToUpper(algo)
-
-	// PQC algorithms have explicit NIST levels
-	switch {
-	case strings.Contains(algoUpper, "512"):
-		if strings.Contains(algoUpper, "ML-KEM") || strings.Contains(algoUpper, "KYBER") {
-			return 1
-		}
-		if strings.Contains(algoUpper, "FALCON") || strings.Contains(algoUpper, "FN-DSA") {
-			return 1
-		}
-	case strings.Contains(algoUpper, "768"):
-		return 3 // ML-KEM-768
-	case strings.Contains(algoUpper, "1024"):
-		if strings.Contains(algoUpper, "ML-KEM") || strings.Contains(algoUpper, "KYBER") {
-			return 5
-		}
-		if strings.Contains(algoUpper, "FALCON") || strings.Contains(algoUpper, "FN-DSA") {
-			return 5
-		}
-	case strings.Contains(algoUpper, "ML-DSA-44"), strings.Contains(algoUpper, "DILITHIUM2"):
-		return 2
-	case strings.Contains(algoUpper, "ML-DSA-65"), strings.Contains(algoUpper, "DILITHIUM3"):
-		return 3
-	case strings.Contains(algoUpper, "ML-DSA-87"), strings.Contains(algoUpper, "DILITHIUM5"):
-		return 5
-	case strings.Contains(algoUpper, "SLH-DSA-128"), strings.Contains(algoUpper, "SPHINCS+-128"):
-		return 1
-	case strings.Contains(algoUpper, "SLH-DSA-192"), strings.Contains(algoUpper, "SPHINCS+-192"):
-		return 3
-	case strings.Contains(algoUpper, "SLH-DSA-256"), strings.Contains(algoUpper, "SPHINCS+-256"):
-		return 5
-	case strings.Contains(algoUpper, "XMSS"), strings.Contains(algoUpper, "LMS"):
-		return 1 // Stateful HBS are generally Level 1
-	case strings.Contains(algoUpper, "KMAC"), strings.Contains(algoUpper, "SHA3"),
-		strings.Contains(algoUpper, "SHAKE"):
-		return 1 // Quantum-safe symmetric primitives
-	}
-
-	// For safe algorithms without explicit level
-	if quantum == types.QuantumSafe {
-		return 1
-	}
-
-	return 0 // Not quantum-safe
-}
-
-func keySizeToSecurityLevel(keySize int, algo string) int {
-	switch algo {
-	case "RSA":
-		if keySize >= 4096 {
-			return 192
-		} else if keySize >= 3072 {
-			return 128
-		} else if keySize >= 2048 {
-			return 112
-		}
-		return 80
-	case "AES":
-		return keySize
-	default:
-		return 0
-	}
-}
-
 // Generate creates the CBOM report
 func (r *CBOMReporter) Generate(results *scanner.Results) (string, error) {
 	components := make([]cbomComponent, 0, len(results.Findings))
@@ -508,28 +444,17 @@ func (r *CBOMReporter) Generate(results *scanner.Results) (string, error) {
 		// key or a certificate is described by its own properties block.
 		if f.Algorithm != "" && comp.CryptoProperties.AssetType == "algorithm" {
 			primitive := algorithmToPrimitive(f.Algorithm)
-			comp.CryptoProperties.AlgorithmProperties = &cbomAlgorithm{
-				Primitive: primitive,
+			properties := &cbomAlgorithm{
+				Primitive:              primitive,
+				ParameterSetIdentifier: strength.Identifier(&f),
 			}
-
-			// Set parameter set identifier for PQC algorithms
-			if paramSet := extractParameterSet(f.Algorithm); paramSet != "" {
-				comp.CryptoProperties.AlgorithmProperties.ParameterSetIdentifier = paramSet
+			// The levels are those a standard gives the algorithm. When
+			// there is none, the fields are left out.
+			if level, ok := strength.Of(&f); ok {
+				properties.ClassicalSecurityLevel = level.ClassicalBits
+				properties.NISTQuantumSecurityLevel = &level.Category
 			}
-
-			// Set classical security level
-			if f.KeySize > 0 {
-				comp.CryptoProperties.AlgorithmProperties.ClassicalSecurityLevel = keySizeToSecurityLevel(f.KeySize, f.Algorithm)
-			} else {
-				// Estimate from algorithm
-				comp.CryptoProperties.AlgorithmProperties.ClassicalSecurityLevel = estimateClassicalSecurity(f.Algorithm)
-			}
-
-			// Set NIST quantum security level
-			nistLevel := getNISTQuantumLevel(f.Algorithm, f.Quantum)
-			if nistLevel > 0 {
-				comp.CryptoProperties.AlgorithmProperties.NISTQuantumSecurityLevel = nistLevel
-			}
+			comp.CryptoProperties.AlgorithmProperties = properties
 
 			// Track hybrid dependencies
 			if primitive == primitiveCombiner {
@@ -718,58 +643,6 @@ func sanitizeBOMRef(s string) string {
 	s = strings.ReplaceAll(s, "_", "-")
 	s = strings.ReplaceAll(s, "+", "-")
 	return s
-}
-
-// extractParameterSet extracts the parameter set from an algorithm name
-func extractParameterSet(algo string) string {
-	algoUpper := strings.ToUpper(algo)
-	switch {
-	case strings.Contains(algoUpper, "ML-KEM-512"), strings.Contains(algoUpper, "KYBER512"):
-		return "ML-KEM-512"
-	case strings.Contains(algoUpper, "ML-KEM-768"), strings.Contains(algoUpper, "KYBER768"):
-		return "ML-KEM-768"
-	case strings.Contains(algoUpper, "ML-KEM-1024"), strings.Contains(algoUpper, "KYBER1024"):
-		return "ML-KEM-1024"
-	case strings.Contains(algoUpper, "ML-DSA-44"), strings.Contains(algoUpper, "DILITHIUM2"):
-		return "ML-DSA-44"
-	case strings.Contains(algoUpper, "ML-DSA-65"), strings.Contains(algoUpper, "DILITHIUM3"):
-		return "ML-DSA-65"
-	case strings.Contains(algoUpper, "ML-DSA-87"), strings.Contains(algoUpper, "DILITHIUM5"):
-		return "ML-DSA-87"
-	case strings.Contains(algoUpper, "SLH-DSA-128"):
-		return "SLH-DSA-128"
-	case strings.Contains(algoUpper, "SLH-DSA-192"):
-		return "SLH-DSA-192"
-	case strings.Contains(algoUpper, "SLH-DSA-256"):
-		return "SLH-DSA-256"
-	}
-	return ""
-}
-
-// estimateClassicalSecurity estimates classical security bits for algorithms
-func estimateClassicalSecurity(algo string) int {
-	algoUpper := strings.ToUpper(algo)
-	switch {
-	case strings.Contains(algoUpper, "256"):
-		return 256
-	case strings.Contains(algoUpper, "384"):
-		return 384
-	case strings.Contains(algoUpper, "512"):
-		return 512
-	case strings.Contains(algoUpper, "128"):
-		return 128
-	case strings.Contains(algoUpper, "192"):
-		return 192
-	case strings.Contains(algoUpper, "ML-KEM-768"), strings.Contains(algoUpper, "KYBER768"):
-		return 192
-	case strings.Contains(algoUpper, "ML-DSA-65"), strings.Contains(algoUpper, "DILITHIUM3"):
-		return 192
-	case strings.Contains(algoUpper, "AES"):
-		return 256 // Assume AES-256
-	case strings.Contains(algoUpper, "CHACHA"):
-		return 256
-	}
-	return 0
 }
 
 // extractHybridComponents extracts the classical and PQC algorithm names from a hybrid

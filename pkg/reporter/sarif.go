@@ -113,6 +113,10 @@ type sarifResultProps struct {
 	Algorithm   string `json:"algorithm,omitempty"`
 	KeySize     int    `json:"keySize,omitempty"`
 
+	// ParameterSet is the finding's parameterSet, as the JSON report writes
+	// it.
+	ParameterSet string `json:"parameterSet,omitempty"`
+
 	// A trust finding's metadata, under the names the JSON report uses.
 	// TrustRule is the rule number the JSON report carries as a decimal
 	// string.
@@ -310,10 +314,11 @@ func (r *SARIFReporter) Generate(results *scanner.Results) (string, error) {
 				},
 			},
 			Properties: sarifResultProps{
-				FindingID:   f.ID,
-				QuantumRisk: string(f.Quantum),
-				Algorithm:   f.Algorithm,
-				KeySize:     f.KeySize,
+				FindingID:    f.ID,
+				QuantumRisk:  string(f.Quantum),
+				Algorithm:    f.Algorithm,
+				KeySize:      f.KeySize,
+				ParameterSet: f.ParameterSet,
 			},
 		}
 		if f.IsTrust() {

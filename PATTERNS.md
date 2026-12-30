@@ -98,15 +98,17 @@ NIST-standardized algorithms resistant to quantum computer attacks.
 | PQC-MLKEM-001 | ML-KEM Key Encapsulation | SAFE | Info | `ML-KEM-512`, `ML-KEM-768`, `ML-KEM-1024`, `Kyber512`, `Kyber768`, `Kyber1024` |
 | PQC-MLDSA-001 | ML-DSA Digital Signatures | SAFE | Info | `ML-DSA-44`, `ML-DSA-65`, `ML-DSA-87`, `Dilithium2`, `Dilithium3`, `Dilithium5` |
 | PQC-SLHDSA-001 | SLH-DSA Hash-Based Signatures | SAFE | Info | `SLH-DSA-128f`, `SLH-DSA-192s`, `SPHINCS+`, `SPHINCS+-SHA2-128f` |
-| PQC-FNDSA-001 | FN-DSA (Falcon) Signatures | SAFE | Info | `FN-DSA-512`, `FN-DSA-1024`, `Falcon-512`, `Falcon-1024` |
+| PQC-FNDSA-001 | FN-DSA (Falcon) Signatures | SAFE | Info | `FN-DSA-512`, `FN-DSA-1024`, `Falcon-512`, `Falcon-1024`, `OQS_SIG_alg_falcon_512` |
 | PQC-XMSS-001 | XMSS Stateful Signatures | SAFE | Low | `XMSS-SHA2_10_256`, `XMSS-SHAKE_20_256`, `XMSSMT` |
-| PQC-LMS-001 | LMS Stateful Signatures | SAFE | Low | `LMS`, `HSS`, `LMS_SHA256_M24_H10` |
+| PQC-LMS-001 | LMS Stateful Signatures | SAFE | Low | `LMS_SHA256_M24_H10`, `LMS_SHA256_M32_H5`, `HSS/LMS`, `Leighton-Micali` |
 
 **Note on Naming**: CryptoScan recognizes both NIST FIPS names and legacy names:
 - ML-KEM (FIPS 203) = Kyber
 - ML-DSA (FIPS 204) = Dilithium
 - SLH-DSA (FIPS 205) = SPHINCS+
 - FN-DSA (FIPS 206 draft) = Falcon
+
+**Names shared with other software**: Falcon is also a Python web framework, Kyber is also a Go library for elliptic curves, and LMS is also short for learning management system. Each of the three is reported with a parameter set, as in `falcon512`, `Kyber768` and `LMS_SHA256_M24_H10`, in a longer name such as `CRYSTALS-Kyber` or `HSS/LMS`, with some post-quantum libraries and calls, or as the whole value of a setting that holds a key exchange or a signature algorithm, as in `kem: kyber` and `signature_algorithm: falcon`. The name alone, as in `import falcon` or `algorithm: falcon`, is not reported.
 
 **Stateful Signatures Warning**: XMSS and LMS require careful state management. Each key can only sign a limited number of messages.
 

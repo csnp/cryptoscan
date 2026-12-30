@@ -185,9 +185,10 @@ func checkDocumentedFields(fields []documentedField, bom map[string]any) []strin
 }
 
 // fieldsFixture is a small project whose findings cover each kind of asset the
-// reporter handles: algorithms, key material, a certificate, TLS and a hybrid
-// key exchange. PEM headers are assembled from pieces so that this source file
-// does not itself look like key material to a secret scanner.
+// reporter handles: algorithms with and without a parameter set or key
+// length, key material, a certificate, TLS and a hybrid key exchange. PEM
+// headers are assembled from pieces so that this source file does not itself
+// look like key material to a secret scanner.
 var fieldsFixture = map[string]string{
 	"service/server.go": `package service
 
@@ -220,6 +221,11 @@ func serverTLS() *tls.Config {
 		CurvePreferences: []tls.CurveID{tls.X25519MLKEM768},
 	}
 }
+`,
+	"service/exchange.py": `import oqs
+
+kem = oqs.KeyEncapsulation("ML-KEM-1024")
+suite = "AES-256-GCM"
 `,
 	"service/settings.py": `import ssl
 
@@ -354,10 +360,10 @@ func TestDocumentedCBOMFieldsAreEmitted(t *testing.T) {
 	}
 }
 
-// TestFieldsDocumentedAsNotEmittedAreAbsent keeps the page from going stale in
+// TestFieldsNotEmittedAreAbsent keeps the page from going stale in
 // the other direction: once the reporter starts writing a field, the row that
 // says it does not must be updated.
-func TestFieldsDocumentedAsNotEmittedAreAbsent(t *testing.T) {
+func TestFieldsNotEmittedAreAbsent(t *testing.T) {
 	fields := readDocumentedFields(t)
 
 	var absent []documentedField

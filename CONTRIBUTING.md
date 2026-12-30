@@ -10,6 +10,10 @@ By participating in this project, you agree to maintain a respectful and inclusi
 
 ### Reporting Bugs
 
+A new issue starts with this line, and it holds for pull requests and comments as well:
+
+> Everything you write here is public. Please do not include phone numbers, email addresses, account numbers, or screenshots that show someone's personal details. For private help, use the contact form at csnp.org/contact.
+
 1. Check if the issue already exists in [GitHub Issues](https://github.com/csnp/cryptoscan/issues)
 2. If not, create a new issue with:
    - Clear, descriptive title

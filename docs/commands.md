@@ -36,7 +36,7 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 | `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern is matched against the path from the scan root (`src/*.pb.go`) |
 | `-d, --max-depth int` | Maximum directory depth (0 = unlimited): 1 scans only the files directly in the target, 2 adds the files in its subdirectories, and so on |
 | `-g, --group-by string` | Group the text report by: file |
-| `-c, --context int` | Lines of source to show before and after each finding (default 3) |
+| `-c, --context int` | Lines of source to show before and after each finding, in text and JSON output (default 3) |
 | `-p, --progress` | Show scan progress: the number of files scanned so far, updated in place (text output on a terminal) |
 | `--stream` | Show findings as they are discovered, up to the first 200 matches (default true) |
 | `--min-severity string` | Minimum severity to report: info, low, medium, high, critical (default "info") |

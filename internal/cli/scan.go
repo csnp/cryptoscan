@@ -159,7 +159,7 @@ func init() {
 	scanCmd.Flags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 	scanCmd.Flags().BoolVar(&jsonPretty, "pretty", false, "Pretty print JSON output")
 	scanCmd.Flags().StringVarP(&groupBy, "group-by", "g", "", "Group the text report by: "+strings.Join(groupByNames, ", "))
-	scanCmd.Flags().IntVarP(&contextLines, "context", "c", 3, "Lines of source to show before and after each finding")
+	scanCmd.Flags().IntVarP(&contextLines, "context", "c", 3, "Lines of source to show before and after each finding, in text and JSON output")
 	scanCmd.Flags().BoolVar(&streamFindings, "stream", true, "Show findings as they are discovered, up to the first "+strconv.Itoa(maxStreamedMatches)+" matches")
 	scanCmd.Flags().BoolVar(&includeImports, "include-imports", false, "Include library import findings (normally suppressed as low-value)")
 	scanCmd.Flags().BoolVar(&includeQuantumSafe, "include-quantum-safe", false, "Include the SHA-2 and AES findings left out by default, which the report classes as PARTIAL")
@@ -381,12 +381,17 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 			}
 			baselineFromConfig = true
 		}
-		if outputFormat == "text" && cfgFile.Format != "" &&
-			(opts.formats == nil || slices.Contains(opts.formats, cfgFile.Format)) {
-			outputFormat = cfgFile.Format
+		// The file's value is accepted in any letter case, and a command's own
+		// list holds its formats in lower case.
+		format := strings.ToLower(cfgFile.Format)
+		if outputFormat == "text" && format != "" &&
+			(opts.formats == nil || slices.Contains(opts.formats, format)) {
+			outputFormat = format
 		}
 	}
+	// Both are accepted in any letter case and compared in lower case below.
 	outputFormat = strings.ToLower(outputFormat)
+	groupBy = strings.ToLower(groupBy)
 	minSev, err := parseSeverity(minSeverity)
 	if err != nil {
 		return nil, "", err

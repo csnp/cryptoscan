@@ -446,6 +446,16 @@ All notable changes to CryptoScan are recorded here. This project follows
   `cryptoscan scan <dir> --format json --no-config` gave six different
   lists. Files that tie are now ordered by path.
 
+- **`scan --group-by FILE` groups the report, and `gate` and `pqc` follow
+  `format: JSON` in a config file.** `--group-by`, and `format` in a config
+  file, accept a value in any letter case, but `scan --group-by`, and `format`
+  under `gate` and `pqc`, took effect only in lower case. `--group-by FILE`
+  printed the ungrouped report, and with `format: JSON` or `format: SARIF` in
+  the file, `gate` printed its text report, as `pqc` did with `format: JSON`,
+  with no error and no notice. They now print what `file`, `json` and `sarif`
+  give. On the command line, `gate` and `pqc` still refuse `--format JSON`
+  with an error.
+
 - **A scan that read no files no longer reports a clean result.** A scan of an
   empty directory, or of one where every file was left out, printed
   `Scanned:  0 files • 0 lines • 0 B` and then a check mark with

@@ -174,6 +174,9 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 				"  Show them with: cryptoscan scan %s --include-narrative\n",
 			results.Summary.NarrativeSuppressed, results.ScanTarget)))
 	}
+	if withheld := r.withheldAsDocumentation(results); withheld != "" {
+		b.WriteString("\n" + withheld)
+	}
 
 	b.WriteString(r.leftOut(results))
 	if results.Config != nil {
@@ -251,7 +254,7 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 		switch {
 		case results.FilesScanned == 0:
 			b.WriteString(r.color(colorYellow, "  "+NothingScanned(results.ScanTarget)+"\n"))
-		case len(results.UnanalyzedFiles) > 0 || results.Config.Any():
+		case len(results.UnanalyzedFiles) > 0 || results.Config.Any() || results.Summary.DocumentationSuppressed > 0:
 			b.WriteString(r.color(colorYellow, "  ! "+noFindingsHeadline(results)+"\n"))
 		default:
 			b.WriteString(r.color(colorGreen, "  ✓ No cryptographic findings detected\n"))

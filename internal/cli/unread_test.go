@@ -135,7 +135,7 @@ func TestNoticeOnFilesNotAnalyzed(t *testing.T) {
 // threshold came from. One line on standard error says so when no finding
 // does, and standard error names the file when the report on the screen does
 // not name it.
-func TestFileNotAnalyzedFailsEveryRunWithAThreshold(t *testing.T) {
+func TestUnanalyzedFileFailsThresholdRuns(t *testing.T) {
 	dir, files := t.TempDir(), t.TempDir()
 	broken := filepath.Join(dir, "package.json")
 	writeFixtureFile(t, broken, "{")
@@ -195,7 +195,7 @@ func TestFileNotAnalyzedFailsEveryRunWithAThreshold(t *testing.T) {
 
 // A text report that goes to a file is not on the screen, and the screen said
 // "Scan complete" and nothing of what the report lists.
-func TestTextReportInAFileLeavesItsListsOnStandardError(t *testing.T) {
+func TestTextReportInFileListsOnStderr(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{"app.min.js", "node_modules/a/index.js", "examples/app.py", "plain.py"} {
 		writeFixtureFile(t, filepath.Join(dir, name), "x = 1\n")
@@ -212,7 +212,7 @@ func TestTextReportInAFileLeavesItsListsOnStandardError(t *testing.T) {
 }
 
 // The lists people read stop at ten files. A report for a program has them all.
-func TestReportsForProgramsNameEveryFileNotAnalyzed(t *testing.T) {
+func TestProgramReportsNameUnanalyzedFiles(t *testing.T) {
 	dir := t.TempDir()
 	for i := 1; i <= 12; i++ {
 		writeFixtureFile(t, filepath.Join(dir, fmt.Sprint(i), "package.json"), "{")
@@ -234,6 +234,7 @@ func TestGateFailsForATargetItDidNotSearch(t *testing.T) {
 	const (
 		kind   = "files of this kind are not scanned: "
 		built  = "Scan the source these files were built from, or search them for algorithm names."
+		docs   = "Scan documentation with --include-docs."
 		piped  = "To scan this file all the same, pass it on standard input (on Linux and macOS: cryptoscan scan /dev/stdin < FILE)."
 		byHand = "Check the dependency manifests for cryptography libraries by hand."
 		accept = "To accept that a file is not scanned, pass its name to --exclude."
@@ -244,10 +245,10 @@ func TestGateFailsForATargetItDidNotSearch(t *testing.T) {
 		"app.js.map":   {"md5.New()", kind + "source map", built},
 		"app.jar":      {"PK\x03\x04", kind + "binary file", built},
 		"logo.png":     {"md5.New()", kind + "binary file", built},
-		"README.md":    {"The old release used MD5.", kind + "documentation or text", piped},
-		"notes.txt":    {"md5.New()", kind + "documentation or text", piped},
+		"README.md":    {"The old release used MD5.", kind + "documentation or text", docs},
+		"notes.txt":    {"md5.New()", kind + "documentation or text", docs},
 		"yarn.lock":    {"md5.New()", kind + "lock file", piped},
-		"flake.lock":   {"md5.New()", kind + "the name matches *.lock", piped},
+		"flake.lock":   {"md5.New()", kind + "lock file", piped},
 		"app.py.bak":   {"md5.New()", kind + "backup or disabled copy", piped},
 		"PKG-INFO":     {"md5.New()", kind + "package metadata", piped},
 		"build.gradle": {"plugins { id 'java' }", "dependency manifest: the scanner does not read this format", byHand},

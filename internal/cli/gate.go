@@ -63,6 +63,7 @@ func init() {
 	gateCmd.Flags().StringVar(&configFile, "config", "", "Config file path (default: auto-detect .cryptoscan.yaml)")
 	gateCmd.Flags().BoolVar(&noConfig, "no-config", false, "Do not read a config file; use only command-line options")
 	gateCmd.Flags().BoolVar(&includeSkipped, "include-skipped", false, includeSkippedUsage)
+	gateCmd.Flags().BoolVar(&includeDocs, "include-docs", false, includeDocsUsage)
 	gateCmd.Flags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 }
 

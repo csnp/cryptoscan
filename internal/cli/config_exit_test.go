@@ -18,10 +18,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestFailOnStopsOnUnparsableAutoDetectedConfig covers an auto-detected
+// TestFailOnStopsOnUnparsableConfig covers an auto-detected
 // config file that is not valid YAML. With --fail-on, and under gate, the run
 // went on without the file's rules after a warning.
-func TestFailOnStopsOnUnparsableAutoDetectedConfig(t *testing.T) {
+func TestFailOnStopsOnUnparsableConfig(t *testing.T) {
 	dir := configScanDir(t, "ignore: [unclosed\n")
 	wantErr := "config file " + filepath.Join(dir, ".cryptoscan.yaml") + " could not be parsed: "
 
@@ -66,7 +66,7 @@ func TestFailOnStopsOnUnparsableAutoDetectedConfig(t *testing.T) {
 	}
 
 	// Without --fail-on the scan still runs without the file, after the
-	// warning TestRunScanWarnsAboutUnparsableConfigFile checks.
+	// warning TestRunScanWarnsOfUnparsableConfig checks.
 	t.Run("scan without --fail-on", func(t *testing.T) {
 		var out scanOutcome
 		captureStderr(func() {
@@ -81,11 +81,11 @@ func TestFailOnStopsOnUnparsableAutoDetectedConfig(t *testing.T) {
 	})
 }
 
-// TestUnparsableAutoDetectedConfigHintOffersNoConfig checks the next step a
+// TestUnparsableConfigHintOffersNoConfig checks the next step a
 // stopped run prints on both commands, now that gate has --no-config, and
 // that the step runs: with --no-config the file is not read and the run goes
 // on with the command line's options alone.
-func TestUnparsableAutoDetectedConfigHintOffersNoConfig(t *testing.T) {
+func TestUnparsableConfigHintOffersNoConfig(t *testing.T) {
 	dir := configScanDir(t, "ignore: [unclosed\n")
 	const hint = "With --fail-on, and with gate, a config file that does not parse stops the scan. " +
 		"Fix the file, or add --no-config to use only command-line options."
@@ -248,14 +248,14 @@ func TestConfigRemovedAtThresholdCounts(t *testing.T) {
 	}
 }
 
-// TestFailOnFailsWhenAFoundConfigRemovedAFindingAtTheThreshold is the check
+// TestFailOnFailsOnConfigRemovedFinding is the check
 // from the issue: with --fail-on low, the tree configScanDir writes, whose
 // .cryptoscan.yaml ignores every pattern, exited 0 and said nothing about the
 // exit code, while the same tree scanned with --no-config exits 1. The file
 // removes two HIGH findings and one LOW, so the line counts the removals at
 // or above the run's own threshold, and a threshold above all of them keeps
 // exit code 0.
-func TestFailOnFailsWhenAFoundConfigRemovedAFindingAtTheThreshold(t *testing.T) {
+func TestFailOnFailsOnConfigRemovedFinding(t *testing.T) {
 	dir := configScanDir(t, "ignore:\n  patterns: [\"*\"]\n")
 	cfgPath := filepath.Join(dir, ".cryptoscan.yaml")
 	const linePrefix = "cryptoscan: exit code 1: a config file found without --config"
@@ -333,12 +333,12 @@ func TestFailOnFailsWhenAFoundConfigRemovedAFindingAtTheThreshold(t *testing.T) 
 	})
 }
 
-// TestConfigFileOwnTextIsNotCountedForTheExitCode covers a match in the
+// TestConfigOwnTextIsNotCountedForExit covers a match in the
 // config file itself. The file is scanned like any file in the tree, and
 // RSA-001 in its own ignore list is a HIGH match that the list then removes.
 // The config block counts it, but it is the file's own text, not a finding
 // the file kept out of the scanned code, so it does not fail a gated run.
-func TestConfigFileOwnTextIsNotCountedForTheExitCode(t *testing.T) {
+func TestConfigOwnTextIsNotCountedForExit(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "app.py"), []byte("print(\"hello\")\n"), 0o600); err != nil {
 		t.Fatal(err)
@@ -370,10 +370,10 @@ func TestConfigFileOwnTextIsNotCountedForTheExitCode(t *testing.T) {
 	}
 }
 
-// TestConfigReportJSONRecordsSeveritiesAndFailOn reads the config object of
+// TestConfigReportJSONRecordsFailOn reads the config object of
 // the JSON report: what the file removed, by severity, and whether its
 // failOn set the run's threshold.
-func TestConfigReportJSONRecordsSeveritiesAndFailOn(t *testing.T) {
+func TestConfigReportJSONRecordsFailOn(t *testing.T) {
 	type config struct {
 		FindingsRemoved struct {
 			Total      int            `json:"total"`
@@ -440,10 +440,10 @@ func TestConfigReportJSONRecordsSeveritiesAndFailOn(t *testing.T) {
 	}
 }
 
-// TestApplyBaselineAcceptsRemovedFindingsWithEntriesLeftOver checks how the
+// TestApplyBaselineAcceptsRemovedFindings checks how the
 // findings a config file removed are set against a baseline: each entry
 // covers one finding, and the findings in the report take theirs first.
-func TestApplyBaselineAcceptsRemovedFindingsWithEntriesLeftOver(t *testing.T) {
+func TestApplyBaselineAcceptsRemovedFindings(t *testing.T) {
 	finding := func(file, pattern, line string) scanner.Finding {
 		return scanner.Finding{File: "/repo/" + file, PatternID: pattern, Match: line}
 	}
@@ -480,16 +480,16 @@ func TestApplyBaselineAcceptsRemovedFindingsWithEntriesLeftOver(t *testing.T) {
 	}
 }
 
-// TestApplyBaselineWithoutRecordedRootAcceptsRemovedFindings sets the
+// TestNoRootAcceptsRemovedFindings sets the
 // findings a config file removed against a baseline in the form 1.4.0
 // writes, which records no root and holds the target as typed, and against
 // the same baseline with its root recorded. Each case expects the same
 // result from both. The root of the first was found from the reported
 // findings alone, so when the file removed every finding in the baseline's
 // files, none of the removed findings was matched to its entry.
-// TestApplyBaselineWithoutRecordedRootFindsItFromTheReportedFindings covers
+// TestNoRootIsFoundFromReportedFindings covers
 // trees in which the two give different results.
-func TestApplyBaselineWithoutRecordedRootAcceptsRemovedFindings(t *testing.T) {
+func TestNoRootAcceptsRemovedFindings(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (
@@ -548,7 +548,7 @@ func TestApplyBaselineWithoutRecordedRootAcceptsRemovedFindings(t *testing.T) {
 	}
 }
 
-// TestApplyBaselineWithoutRecordedRootFindsItFromTheReportedFindings sets a
+// TestNoRootIsFoundFromReportedFindings sets a
 // baseline in the form 1.4.0 writes, which records no root, against trees in
 // which files moved or were added after it was written, with findings
 // reported and findings a config file removed. The root of such a baseline is
@@ -575,7 +575,7 @@ func TestApplyBaselineWithoutRecordedRootAcceptsRemovedFindings(t *testing.T) {
 // for its own file under the root that holds every listed file, and the
 // finding in tools/ takes the entry it left. Each removed finding is
 // accepted, as with the root recorded.
-func TestApplyBaselineWithoutRecordedRootFindsItFromTheReportedFindings(t *testing.T) {
+func TestNoRootIsFoundFromReportedFindings(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (
@@ -780,7 +780,7 @@ func TestApplyBaselineWithoutRecordedRootFindsItFromTheReportedFindings(t *testi
 	}
 }
 
-// TestApplyBaselineWithoutRecordedRootAndNoRootFromTheReportedFindings sets a
+// TestNoRootNorOneFromReportedFindings sets a
 // baseline in the form 1.4.0 writes, which records no root, against trees in
 // which tools/a.py and tools/b.py moved to a.py and b.py after it was written
 // and no reported finding's path is the end of a path the baseline lists, so
@@ -795,7 +795,7 @@ func TestApplyBaselineWithoutRecordedRootFindsItFromTheReportedFindings(t *testi
 // not accepted. In the third, keys.py is gone, no directory proposed holds
 // the keys.py the baseline lists, and the removed findings are set against
 // tools/ alone, as before.
-func TestApplyBaselineWithoutRecordedRootAndNoRootFromTheReportedFindings(t *testing.T) {
+func TestNoRootNorOneFromReportedFindings(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (
@@ -886,7 +886,7 @@ func TestApplyBaselineWithoutRecordedRootAndNoRootFromTheReportedFindings(t *tes
 	}
 }
 
-// TestApplyBaselineWithoutRecordedRootAcceptsReportedFindingsInFilesThatDidNotMove
+// TestNoRootAcceptsReportedUnmovedFiles
 // sets a baseline in the form 1.4.0 writes, which records no root, against
 // trees in which files the baseline lists in tools/ moved to the top of the
 // tree after it was written and outnumber the listed files that did not
@@ -899,7 +899,7 @@ func TestApplyBaselineWithoutRecordedRootAndNoRootFromTheReportedFindings(t *tes
 // findings in the files that moved are new. In the third case tools/a.py did
 // not move and a copy of it was added at the top of the tree: tools/a.py
 // takes its entry, as with the root recorded, and the copy is new.
-func TestApplyBaselineWithoutRecordedRootAcceptsReportedFindingsInFilesThatDidNotMove(t *testing.T) {
+func TestNoRootAcceptsReportedUnmovedFiles(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (
@@ -1006,7 +1006,7 @@ func TestApplyBaselineWithoutRecordedRootAcceptsReportedFindingsInFilesThatDidNo
 	}
 }
 
-// TestApplyBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAListedFile
+// TestNoRootAcceptsFileMovedToListedPath
 // sets a baseline in the form 1.4.0 writes, which records no root, against
 // trees in which a file the baseline lists in tools/ moved to the top of the
 // tree and a file the baseline lists in tools/tools/, holding the same lines,
@@ -1020,7 +1020,7 @@ func TestApplyBaselineWithoutRecordedRootAcceptsReportedFindingsInFilesThatDidNo
 // entries. In the first two cases, old.py, which the baseline lists, was
 // deleted; in the third, keys.py did not move. With the root recorded, the
 // findings in the files that moved to the top of the tree are new.
-func TestApplyBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAListedFile(t *testing.T) {
+func TestNoRootAcceptsFileMovedToListedPath(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (
@@ -1136,7 +1136,7 @@ func TestApplyBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAL
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsWhatAFoundConfigRemoved is
+// TestGateNoRootAcceptsConfigRemoved is
 // the reproduction from the issue. keys.py gives RSA-001 twice at HIGH and
 // KEYSIZE-001 at LOW, a baseline lists all three, and a .cryptoscan.yaml
 // found in the scan target ignores both patterns. With the baseline in the
@@ -1144,7 +1144,7 @@ func TestApplyBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAL
 // patternId, gate exited 1 and named the config file, although the baseline
 // lists every finding the file removed from keys.py. Each run is made from
 // inside the tree with target ".", as in the issue.
-func TestGateWithBaselineWithoutRecordedRootAcceptsWhatAFoundConfigRemoved(t *testing.T) {
+func TestGateNoRootAcceptsConfigRemoved(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1203,7 +1203,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsWhatAFoundConfigRemoved(t *te
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAndANewFileNamedAsAListedFile is the
+// TestGateNoRootNewFileNamedAsListed is the
 // reproduction from the issue. keys.py gives RSA-001 twice at HIGH and
 // KEYSIZE-001 at LOW, tools/tool.py gives SHA1-001 at HIGH, and a baseline
 // lists all four. A tool.py added at the top of the tree then gives
@@ -1213,7 +1213,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsWhatAFoundConfigRemoved(t *te
 // tools/tool.py, which keys.py is not under, and gate exited 1 and named the
 // config file, although the baseline lists every finding the file removed.
 // Each run is made from inside the tree with target ".", as in the issue.
-func TestGateWithBaselineWithoutRecordedRootAndANewFileNamedAsAListedFile(t *testing.T) {
+func TestGateNoRootNewFileNamedAsListed(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1288,7 +1288,7 @@ func TestGateWithBaselineWithoutRecordedRootAndANewFileNamedAsAListedFile(t *tes
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsARemovedFindingInAMovedFile
+// TestGateNoRootAcceptsRemovedInMovedFile
 // sets a baseline in the form 1.4.0 writes against a tree in which
 // tools/tool.py and tools/util.py moved to the top after it was written.
 // keys.py gives BLOWFISH-001 at MEDIUM, tools/tool.py SHA1-001 at HIGH and
@@ -1300,7 +1300,7 @@ func TestGateWithBaselineWithoutRecordedRootAndANewFileNamedAsAListedFile(t *tes
 // BLOWFISH-001 then made gate exit 1 and name the file for the SHA1 finding
 // in tool.py, which the baseline accepts without it. Each run is made from
 // inside the tree with target ".".
-func TestGateWithBaselineWithoutRecordedRootAcceptsARemovedFindingInAMovedFile(t *testing.T) {
+func TestGateNoRootAcceptsRemovedInMovedFile(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1379,7 +1379,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsARemovedFindingInAMovedFile(t
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsAfterFilesMovedUp
+// TestGateNoRootAcceptsRemovedAfterMoveUp
 // is the reproduction from the issue. keys.py gives RSA-001 twice at HIGH and
 // KEYSIZE-001 at LOW, tools/a.py and tools/b.py each give BLOWFISH-001 at
 // MEDIUM, and a baseline lists all five. a.py and b.py then moved to the top
@@ -1390,7 +1390,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsARemovedFindingInAMovedFile(t
 // and gate exited 1 and named the config file, although the baseline lists
 // both HIGH findings the file removed. Each run is made from inside the tree
 // with target ".", as in the issue.
-func TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsAfterFilesMovedUp(t *testing.T) {
+func TestGateNoRootAcceptsRemovedAfterMoveUp(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1469,7 +1469,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsAfterFilesMove
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsWithTheSameLine
+// TestGateNoRootAcceptsRemovedSameLine
 // is the reproduction from the issue. Two files with the same name, one at
 // the top of the tree and one in tools/, hold the same line, and a baseline
 // in the form 1.4.0 writes lists both. After it was written, a file is added
@@ -1481,7 +1481,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsAfterFilesMove
 // and named the config file for the removed finding in tools/, although the
 // baseline lists each removed finding at its own path. Each run is made from
 // inside the tree with target ".".
-func TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsWithTheSameLine(t *testing.T) {
+func TestGateNoRootAcceptsRemovedSameLine(t *testing.T) {
 	const (
 		toolSource   = "DIGEST = hashlib.sha1(b\"tool\").hexdigest()\n"
 		helperSource = "h = hashlib.md5(data).hexdigest()\n"
@@ -1598,7 +1598,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsWithTheSameLin
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsTheFindingsInFilesThatDidNotMove
+// TestGateNoRootAcceptsUnmovedFiles
 // is the reproduction from the issue. keys.py gives RSA-001 twice at HIGH and
 // KEYSIZE-001 at LOW, tools/a.py and tools/b.py each give BLOWFISH-001 at
 // MEDIUM, and a baseline lists all five. a.py and b.py then moved to the top
@@ -1610,7 +1610,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsRemovedFindingsWithTheSameLin
 // ignores RSA-001 and KEYSIZE-001, with or without BLOWFISH-001, made gate
 // exit 0. Each run is made from inside the tree with target ".", as in the
 // issue.
-func TestGateWithBaselineWithoutRecordedRootAcceptsTheFindingsInFilesThatDidNotMove(t *testing.T) {
+func TestGateNoRootAcceptsUnmovedFiles(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -1708,7 +1708,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsTheFindingsInFilesThatDidNotM
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAListedFile
+// TestGateNoRootAcceptsMoveToListedPath
 // sets a baseline in the 1.4.0 form against a tree in which the directory
 // tools/a.py, tools/b.py and tools/tool.py propose, tools/, holds a
 // subdirectory of the same name, tools/tools/, which tools/tools/tool.py,
@@ -1729,7 +1729,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsTheFindingsInFilesThatDidNotM
 // with nothing: the report lists SHA1-001 in tool.py, which moved, as new,
 // and gate exits 1 with no config file and with --no-config. Each run is
 // made from inside the tree with target ".", as in the issue.
-func TestGateWithBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAListedFile(t *testing.T) {
+func TestGateNoRootAcceptsMoveToListedPath(t *testing.T) {
 	const toolSource = "DIGEST = hashlib.sha1(b\"tool\").hexdigest()\n"
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -1781,7 +1781,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathO
 	// takes that entry in the third step of the matching, which moves the
 	// other finding to the entry recorded at tools/tools/tool.py, keyed at
 	// tools/tool.py under tools/ (see
-	// TestMatchKeysGivesAFileThatMovedOutTheEntryOfItsOldPath). With the
+	// TestMatchKeysGivesMovedFileItsOldEntry). With the
 	// root recorded, tool.py, which moved, is new, as a.py and b.py are, and
 	// gate exits 1: tool.py's SHA1-001 finding is at HIGH, gate's default
 	// threshold. tools/tool.py still matches: it holds the same line as the
@@ -1862,7 +1862,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathO
 	}
 }
 
-// TestApplyBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesShareAFolder
+// TestNoRootAcceptsUnmovedInSharedFolder
 // sets a baseline in the form 1.4.0 writes, which records no root, whose
 // files are all in tools/, against a tree in which tools/a.py and tools/b.py
 // moved to a.py and b.py and tools/keys.py did not move. The reported paths
@@ -1872,7 +1872,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathO
 // holds every listed file, as with the root recorded, and the findings in
 // the files that moved are still accepted under tools/. With the root
 // recorded, the findings in the files that moved are new.
-func TestApplyBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesShareAFolder(t *testing.T) {
+func TestNoRootAcceptsUnmovedInSharedFolder(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (
@@ -1968,14 +1968,14 @@ func TestApplyBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesShar
 	}
 }
 
-// TestGateWithBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesShareAFolder
+// TestGateNoRootAcceptsUnmovedInShared
 // runs the reproduction of the issue: tools/keys.py holds an RSA key
 // generation, and tools/a.py and tools/b.py each hold a Blowfish line; after
 // a baseline is written, tools/a.py and tools/b.py move to a.py and b.py.
 // With the baseline in the 1.4.0 form, the report lists no finding in
 // tools/keys.py, and gate and scan --fail-on high exit 0, with no config file
 // and with a config file that ignores RSA-001 and KEYSIZE-001.
-func TestGateWithBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesShareAFolder(t *testing.T) {
+func TestGateNoRootAcceptsUnmovedInShared(t *testing.T) {
 	dir, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -2069,9 +2069,9 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesS
 	}
 }
 
-// TestMatchKeysGivesAFileThatMovedOutTheEntryOfItsOldPath keys the entries
+// TestMatchKeysGivesMovedFileItsOldEntry keys the entries
 // a baseline that records no root lists for the tree in
-// TestGateWithBaselineWithoutRecordedRootAcceptsAFileThatMovedIntoTheOldPathOfAListedFile,
+// TestGateNoRootAcceptsMoveToListedPath,
 // with one RSA-001 entry for keys.py, under the two directories
 // applyBaseline sets the reported findings against after the move: the top
 // of the tree, which every listed file is under, and tools/, the directory
@@ -2081,7 +2081,7 @@ func TestGateWithBaselineWithoutRecordedRootAcceptsAnUnmovedFileWhenListedFilesS
 // tools/tool.py. With all three steps, tool.py's finding takes it, and the
 // finding that moved in takes the entry recorded at tools/tools/tool.py,
 // keyed at tools/tool.py under tools/.
-func TestMatchKeysGivesAFileThatMovedOutTheEntryOfItsOldPath(t *testing.T) {
+func TestMatchKeysGivesMovedFileItsOldEntry(t *testing.T) {
 	oldRoot := filepath.Join(t.TempDir(), "old", "checkout")
 	repo := filepath.Join(t.TempDir(), "repo")
 	const (

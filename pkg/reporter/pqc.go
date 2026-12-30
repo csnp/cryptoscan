@@ -107,6 +107,9 @@ func (r *PQCReporter) Generate(results *scanner.Results) (string, error) {
 				"  Show them with: cryptoscan scan %s --include-quantum-safe --include-narrative\n\n",
 			results.Summary.NarrativeSuppressed, results.ScanTarget)))
 	}
+	if withheld := t.withheldAsDocumentation(results); withheld != "" {
+		b.WriteString(withheld + "\n")
+	}
 
 	// Say, too, what the scan did not read. The command prints no notice of it
 	// for the text format, so the view lists what the scan report lists.

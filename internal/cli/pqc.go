@@ -54,11 +54,12 @@ func init() {
 	// Each flag is bound to the variable scan uses for it, with the same
 	// default, so the pipeline reads it unchanged.
 	pqcCmd.Flags().StringVarP(&outputFormat, "format", "f", "text", "Output format: text, json")
-	pqcCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", "File patterns to include (comma-separated)")
+	pqcCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", includeUsage)
 	pqcCmd.Flags().StringVarP(&excludeGlobs, "exclude", "e", "", excludeUsage)
 	pqcCmd.Flags().StringVar(&ignorePatterns, "ignore", "", "Pattern IDs to ignore (comma-separated, e.g., \"RSA-001,CERT-*\")")
 	pqcCmd.Flags().StringVar(&configFile, "config", "", "Config file path (default: auto-detect .cryptoscan.yaml)")
 	pqcCmd.Flags().BoolVar(&includeSkipped, "include-skipped", false, includeSkippedUsage)
+	pqcCmd.Flags().BoolVar(&includeDocs, "include-docs", false, includeDocsUsage)
 	pqcCmd.Flags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 }
 

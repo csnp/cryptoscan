@@ -98,8 +98,12 @@ All notable changes to CryptoScan are recorded here. This project follows
   `runs[0].invocations[].toolConfigurationNotifications`. JSON output has a
   `skipped` object with `files`, `directories`, `rules` and `paths`, with
   zeros and empty arrays when nothing was skipped. The files are counted
-  without being read. A directory that `--exclude`, the config file's
-  `ignore.files` or `--max-depth` would also keep out is not counted.
+  without being read. A directory that `--exclude` or `--max-depth` would also
+  keep out is not counted, and neither is a file that `--include` or
+  `--exclude` leaves out; one that the config file's `ignore.files` names as
+  well is counted. A directory that cannot be listed, as when its permissions
+  do not allow it, is named instead, since its files could not be counted;
+  JSON output lists it under `uncounted` in `skipped`.
   `scan`, `gate`, `cbom` and `pqc` take `--include-skipped`, which walks
   these directories; the default exclude patterns that name files, such as
   `*.lock`, still apply. When the target is a repository URL, the `.git`
@@ -128,6 +132,49 @@ All notable changes to CryptoScan are recorded here. This project follows
   [Private repository URLs](docs/commands.md#private-repository-urls) also
   describes a git credential helper, the other way to keep a credential off
   the command line, and what a credential written into the URL exposes.
+- **Every file that a scan leaves out for its name is counted.** A scan of a
+  directory does not read documentation and text files, images and other
+  binary files, source maps, lock files, backup copies and package metadata.
+  Its report did not say so, and read as one that covered them. The text
+  report and the `pqc` text view now print, for example,
+  `3 files were not scanned because of their kind (documentation or text: 1, binary file: 1, lock file: 1).`,
+  followed by `Scan documentation with --include-docs.` when documentation is
+  among them. JSON, CSV, SARIF and CBOM output print the same on stderr, and
+  SARIF output also carries it as a note in
+  `runs[0].invocations[].toolConfigurationNotifications`. The JSON output of
+  `scan` and `gate` has a `skippedKinds` array, with the `kind` and the number
+  of `files` in each element, which is empty when no such file was left out. A
+  file that `--include`, `--exclude` or `--max-depth` leaves out is not counted,
+  and a minified file such as `app.min.js` that `--exclude` names is no longer
+  listed under `skippedFiles`. The counts do not change the exit code.
+  [How CryptoScan works](docs/how-it-works.md#files-that-are-not-scanned)
+  lists the names.
+- **`--include-docs` scans documentation, and shows findings that were dropped
+  without a word.** `scan`, `gate`, `cbom` and `pqc` take it, and with it they
+  read the documentation and text files that a scan leaves out, such as
+  `README.md` and the code in `docs`. No flag did so before. Findings in a file,
+  other than a dependency manifest, whose path holds `-docs`, `_docs`,
+  `-documentation` or `_documentation`, such as `api-docs/app.py`, were dropped
+  without a word, and so were those in a certificate or key file in a directory
+  named `docs` or `documentation`. They are still withheld, and the reports now
+  say, for example,
+  `2 findings withheld because the file or folder is named as documentation, such as api-docs.`
+  and `Show them with --include-docs.`; the formats other than text print it on
+  stderr, and the JSON output of `scan` and `gate` carries the number as
+  `documentationSuppressedCount` in `summary`. The name of the scan target
+  itself no longer withholds anything. When the target of `gate` is a
+  documentation file, the report names the flag as the next step. Upgrading:
+  `scan` and `gate` on one file named like `sign_docs.py` dropped the findings
+  in it and exited 0. They now report them, and exit as for any other file.
+- **`**` in a pattern stands for any number of directories, including none.**
+  In `--include`, `--exclude` and the config file's `ignore.files`,
+  `src/**/*.py` now matches `src/app.py` and `src/api/v1/app.py`, and `**/*`
+  matches everything. In place of a directory, `**` stood for exactly one
+  before. Upgrading: a pattern such as `src/**/*.pb.go` in `--exclude` or
+  `ignore.files` can now leave out more files than it did, directly in `src` and
+  more than one directory below it. `--exclude` with `**/*`, `**/**` or `**/`
+  left out every directory, and now leaves out the files at the top of the tree
+  as well, so that no file is scanned.
 - **`scan` and `gate` report Node.js `createCipher` and random values from a
   generator that is not cryptographically secure, as `npx cryptoserve scan`
   does.** `IV-DERIVED-001` (CRITICAL, category `Insecure Mode`) flags
@@ -392,10 +439,10 @@ All notable changes to CryptoScan are recorded here. This project follows
   package metadata, a minified file such as `app.min.js`, or a manifest that
   CryptoScan has no reader for, such as `build.gradle`. When such a file is the
   target, it is now listed as not analyzed, with the reason and a next step, and
-  `gate` and `scan --fail-on` exit 1. `docs/ci.md` lists the names. Upgrading:
-  `gate <file>` on a file CryptoScan leaves out by its name now exits 1 and says
-  why. For a step that runs `gate` on each changed file, list the names under
-  `ignore.files`, as in `"*.md"`, in a config file that you name with
+  `gate` and `scan --fail-on` exit 1. `docs/how-it-works.md` lists the names.
+  Upgrading: `gate <file>` on a file CryptoScan leaves out by its name now exits
+  1 and says why. For a step that runs `gate` on each changed file, list them
+  under `ignore.files`, as in `"*.md"`, in a config file that you name with
   `--config`, or run `gate` on the directory, where they do not change the exit
   code.
 
@@ -428,7 +475,8 @@ All notable changes to CryptoScan are recorded here. This project follows
 - **A pattern that starts with `./` names a path in the scanned directory
   itself.** `--exclude "./setup.py"` left out every `setup.py` in the tree,
   because the `./` was dropped. It now leaves out the one in the scanned
-  directory. The same goes for `ignore.files`. Upgrading: a pattern such as
+  directory. `ignore.files` reads such a pattern in the same way, and so does
+  `--include`. Upgrading: in `--exclude` and `ignore.files`, a pattern such as
   `./setup.py` or `./generated/*` now leaves out less. To leave the name out at
   any depth, write `setup.py` or `generated/*`.
 
@@ -647,8 +695,9 @@ All notable changes to CryptoScan are recorded here. This project follows
   config file's `ignore.files` kept every file out, this line replaces
   `No findings reported: the config file kept N files out of the scan`; the
   config summary above it still names the file and what it kept out. The
-  check mark line now appears only when at least one file was scanned. JSON
-  output is unchanged and already records `filesScanned` as 0.
+  check mark line now appears only when at least one file was scanned. JSON,
+  SARIF, CSV and CBOM output now print the line on stderr, above the counts
+  that explain it. JSON output already records `filesScanned` as 0.
 
 - **The pqc view says that nothing was checked when no file is scanned.**
   `cryptoscan pqc` on an empty directory, or on one holding only a file the
@@ -943,9 +992,23 @@ All notable changes to CryptoScan are recorded here. This project follows
 - **A pattern that is a file's own name matches that file.** Some tools name
   files with brackets, as in `app/[id]/page.js`, and a pattern reads brackets
   as a set of characters: `--exclude "[id].js"` left out `i.js` and `d.js`, and
-  not `[id].js`. A pattern that is the name itself now matches it as well, in
-  `--include`, `--exclude` and `ignore.files`. One that is the file's path, as
-  seen from the scanned directory, does so in `--exclude` and `ignore.files`.
+  not `[id].js`. A pattern that is the name itself, or the file's path as seen
+  from the scanned directory, now matches it as well, in `--include`,
+  `--exclude` and `ignore.files`.
+- **`--include` takes a directory or a path.** A pattern was compared with file
+  names only, so `cryptoscan scan . --include "src/*"` scanned no file and
+  exited 0, and so did `src`, `src/app.py` and `**/*.py`. A pattern now follows
+  the rules of `--exclude`: `src/*` is the directory `src` with everything in
+  it, `src/app.py` is that file, as seen from the scanned directory, and a
+  pattern without `/` is a name at any depth. A pattern that has a wildcard and
+  no `/`, such as `*.js`, still matches file names only, so that it does not
+  bring in everything in a directory named `next.js`. Upgrading: a pattern
+  without a wildcard, such as `--include src`, now also brings in the files in
+  every directory of that name.
+- **The line `Scan complete` says when a file could not be analyzed.** On a
+  terminal it had a green check mark above a report that listed a file the scan
+  could not read. It now reads, for example,
+  `Scan complete, but 1 file could not be analyzed`, and has no check mark.
 
 ### Documentation
 

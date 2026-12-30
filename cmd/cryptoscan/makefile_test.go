@@ -42,14 +42,6 @@ var releasePattern = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 // lintRulePattern matches the line of the Makefile rule for the lint target.
 var lintRulePattern = regexp.MustCompile(`^lint[ \t]*:([^=]|$)`)
 
-// latestReleases maps the uses value of a golangci-lint step whose version is
-// latest to the release that step installs. The lint job log of the CI run on
-// commit 61fe200 prints "Installing golangci-lint binary v1.64.8..." for
-// golangci/golangci-lint-action@v4 with version latest.
-var latestReleases = map[string]string{
-	"golangci/golangci-lint-action@v4": "v1.64.8",
-}
-
 // workflowLintSteps holds the part of a GitHub Actions workflow that names the
 // actions its job steps use and the inputs each step passes.
 type workflowLintSteps struct {
@@ -162,22 +154,16 @@ func makeLintProblems(makefile string, workflows map[string]string) (problems []
 				if node, ok := step.With["version"]; ok {
 					version, line = node.Value, node.Line
 				}
-				installs := ""
-				switch {
-				case releasePattern.MatchString(version):
-					installs = version
-				case version == "latest" && latestReleases[uses] != "":
-					installs = latestReleases[uses]
-				default:
+				if !releasePattern.MatchString(version) {
 					problems = append(problems, fmt.Sprintf(
 						"%s:%d: job %s: %s with version %q does not name one golangci-lint release; set version to the release in GOLANGCI_LINT_VERSION in the Makefile",
 						name, line, job, uses, version))
 					continue
 				}
-				if release != "" && installs != release {
+				if release != "" && version != release {
 					problems = append(problems, fmt.Sprintf(
 						"%s:%d: job %s installs golangci-lint %s, but make lint runs %s, the release in GOLANGCI_LINT_VERSION in the Makefile; change the two together",
-						name, line, job, installs, release))
+						name, line, job, version, release))
 				}
 			}
 		}
@@ -185,11 +171,11 @@ func makeLintProblems(makefile string, workflows map[string]string) (problems []
 	return problems, steps
 }
 
-// TestMakeLintRunsTheGolangciLintReleaseCIInstalls fails when make lint and
+// TestMakeLintRunsTheReleaseCIInstalls fails when make lint and
 // the CI lint job run different golangci-lint releases. On commit 61fe200,
 // golangci-lint 2.12.2 reported errcheck and staticcheck issues that v1.64.8,
 // the release the CI lint job installs, did not report.
-func TestMakeLintRunsTheGolangciLintReleaseCIInstalls(t *testing.T) {
+func TestMakeLintRunsTheReleaseCIInstalls(t *testing.T) {
 	makefile, err := os.ReadFile(makefileFile)
 	if err != nil {
 		t.Fatalf("read %s: %v", makefileFile, err)
@@ -234,7 +220,7 @@ func TestMakeLintProblems(t *testing.T) {
 		"fmt:\n" +
 		"\tgo fmt ./...\n"
 
-	const latestV4Workflow = "name: CI\n" +
+	const pinnedWorkflow = "name: CI\n" +
 		"jobs:\n" +
 		"  lint:\n" +
 		"    runs-on: ubuntu-latest\n" +
@@ -243,7 +229,7 @@ func TestMakeLintProblems(t *testing.T) {
 		"      - name: golangci-lint\n" +
 		"        uses: golangci/golangci-lint-action@v4\n" +
 		"        with:\n" +
-		"          version: latest\n"
+		"          version: v1.64.8\n"
 
 	// lintStep returns a workflow whose lint job has one golangci-lint step.
 	lintStep := func(uses, with string) string {
@@ -264,13 +250,13 @@ func TestMakeLintProblems(t *testing.T) {
 		problems  []string // text each expected problem contains, in order
 	}{
 		{
-			name:      "make lint runs the release that version latest installs with the v4 action",
+			name:      "make lint runs the release the workflow names",
 			makefile:  pinnedMakefile,
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 		},
 		{
-			name: "make lint runs the release the workflow names",
+			name: "make lint runs a v2 release the workflow names",
 			makefile: strings.Replace(strings.Replace(pinnedMakefile, "v1.64.8", "v2.12.2", 1),
 				"golangci-lint/cmd", "golangci-lint/v2/cmd", 1),
 			workflows: map[string]string{
@@ -281,7 +267,7 @@ func TestMakeLintProblems(t *testing.T) {
 		{
 			name:      "lint recipe runs the golangci-lint on the PATH",
 			makefile:  ".PHONY: lint\n\n## lint: Run linters\nlint:\n\tgolangci-lint run\n\n## fmt: Format code\nfmt:\n\tgo fmt ./...\n",
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 			problems: []string{
 				"Makefile does not set GOLANGCI_LINT_VERSION",
@@ -292,32 +278,32 @@ func TestMakeLintProblems(t *testing.T) {
 		{
 			name:      "GOLANGCI_LINT_VERSION set with ?=",
 			makefile:  strings.Replace(pinnedMakefile, "GOLANGCI_LINT_VERSION=", "GOLANGCI_LINT_VERSION ?= ", 1),
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 			problems:  []string{"Makefile does not set GOLANGCI_LINT_VERSION with = or :="},
 		},
 		{
 			name:      "GOLANGCI_LINT_VERSION set with := and spaces",
 			makefile:  strings.Replace(pinnedMakefile, "GOLANGCI_LINT_VERSION=", "GOLANGCI_LINT_VERSION := ", 1),
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 		},
 		{
 			name:      "GOLANGCI_LINT_VERSION line with a trailing comment",
 			makefile:  strings.Replace(pinnedMakefile, "=v1.64.8\n", "=v1.64.8 # the release CI installs\n", 1),
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 		},
 		{
 			name:      "Makefile with CRLF line endings",
 			makefile:  strings.ReplaceAll(pinnedMakefile, "\n", "\r\n"),
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 		},
 		{
 			name:      "GOLANGCI_LINT_VERSION is not one release",
 			makefile:  strings.Replace(pinnedMakefile, "v1.64.8", "latest", 1),
-			workflows: map[string]string{"ci.yml": latestV4Workflow},
+			workflows: map[string]string{"ci.yml": pinnedWorkflow},
 			steps:     1,
 			problems:  []string{`Makefile:2: GOLANGCI_LINT_VERSION is "latest", which is not one golangci-lint release`},
 		},
@@ -331,7 +317,7 @@ func TestMakeLintProblems(t *testing.T) {
 			problems: []string{"ci.yml:8: job lint installs golangci-lint v1.63.4, but make lint runs v1.64.8"},
 		},
 		{
-			name:     "version latest with an action whose latest release this test does not know",
+			name:     "version latest",
 			makefile: pinnedMakefile,
 			workflows: map[string]string{
 				"ci.yml": lintStep("golangci/golangci-lint-action@v8", "        with:\n          version: latest\n"),
@@ -361,7 +347,7 @@ func TestMakeLintProblems(t *testing.T) {
 			name:     "golangci-lint steps in two workflows",
 			makefile: pinnedMakefile,
 			workflows: map[string]string{
-				"ci.yml":   latestV4Workflow,
+				"ci.yml":   pinnedWorkflow,
 				"lint.yml": lintStep("golangci/golangci-lint-action@v4", "        with:\n          version: v1.62.2\n"),
 			},
 			steps:    2,
@@ -389,5 +375,24 @@ func TestMakeLintProblems(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestMakeTestGivesAPackageEnoughTime(t *testing.T) {
+	makefile, err := os.ReadFile(makefileFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for i, line := range strings.Split(string(makefile), "\n") {
+		if strings.Contains(line, "go test") {
+			found++
+			if !strings.Contains(line, goTestTimeout) {
+				t.Errorf("Makefile:%d: add %s, as in the workflows: %s", i+1, goTestTimeout, strings.TrimSpace(line))
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("the Makefile runs no go test, so this test checked nothing")
 	}
 }

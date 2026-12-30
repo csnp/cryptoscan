@@ -190,6 +190,18 @@ Download a pre-built binary from [GitHub Releases](https://github.com/csnp/crypt
 )
 ```
 
+Files of releases after 1.5.0 also have an attestation: a signed record of the workflow, the tag and the commit that built the file. Releases up to 1.5.0 have none. Check it with the [GitHub CLI](https://cli.github.com), after `gh auth login`, in the folder that holds the download. Put in the version and the name of your file:
+
+```bash
+version=X.Y.Z
+gh attestation verify "cryptoscan_${version}_linux_amd64.tar.gz" \
+  --repo csnp/cryptoscan \
+  --signer-workflow csnp/cryptoscan/.github/workflows/release.yml \
+  --source-ref "refs/tags/v$version"
+```
+
+It exits 0 when the release workflow built this exact file from that tag. If it exits with an error, do not run the file. The archives, the deb and rpm packages and `checksums.txt` can all be checked this way.
+
 ## Documentation
 
 - [Command reference](docs/commands.md): every command and flag, exit codes, common workflows, and what each output format contains

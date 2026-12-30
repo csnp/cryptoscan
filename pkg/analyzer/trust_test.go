@@ -70,7 +70,7 @@ func TestMethodStatesTheTrustFindingsLeftOut(t *testing.T) {
 		{"one", []types.Finding{quantum, trust}, " 1 Trust finding is not counted: trust findings are not quantum findings."},
 		{"two", []types.Finding{quantum, trust, trust}, " 2 Trust findings are not counted: trust findings are not quantum findings."},
 		{"only trust findings", []types.Finding{trust, trust},
-			"No findings to score, so the score is 0. 2 Trust findings are not counted: trust findings are not quantum findings."},
+			"No findings to score, so there is no score. 2 Trust findings are not counted: trust findings are not quantum findings."},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -97,7 +97,7 @@ func TestMethodStatesTheTrustFindingsLeftOut(t *testing.T) {
 // once, so a path holding a space, a leading dash or the placeholder words
 // stays the path. A finding without a known value type, a file or a line gets
 // no Verify.
-func TestApplyWritesATrustFindingsVerifyAndKeepsItsFix(t *testing.T) {
+func TestApplyKeepsTheFixOfATrustFinding(t *testing.T) {
 	const fix = "Replace the chain with one issued by a CA none of whose keys is listed, and remove this certificate from any bundle or pin set you ship."
 	const spki = " | openssl x509 -noout -pubkey | openssl pkey -pubin -outform DER | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \\n'"
 	const cert = " | openssl x509 -outform DER | openssl dgst -sha256 -binary | od -An -tx1 | tr -d ' \\n'"

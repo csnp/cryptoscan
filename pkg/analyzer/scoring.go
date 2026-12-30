@@ -20,6 +20,10 @@ const (
 	partialWeight = 0.3
 )
 
+// LevelUnscored is the level of a score for which nothing was counted. The
+// score is 0 then and says nothing about risk.
+const LevelUnscored = "UNSCORED"
+
 // methodNote is the part of the stated method that does not depend on counts.
 const methodNote = "Every finding counts once; test and example files count the same as production code."
 
@@ -130,6 +134,9 @@ func CalculateMigrationScoreForRoot(findings []types.Finding, root string) *type
 
 	// Determine risk level
 	score.Level = DetermineRiskLevel(score)
+	if score.TotalCount == 0 {
+		score.Level = LevelUnscored
+	}
 
 	// Get top risk files
 	var fileList []types.FileRiskScore
@@ -162,7 +169,7 @@ func CalculateMigrationScoreForRoot(findings []types.Finding, root string) *type
 // term of the formula across lines; joined with spaces it is score.Method.
 func MethodPhrases(score *types.MigrationScore) []string {
 	if score.TotalCount == 0 {
-		return append(strings.Fields("No findings to score, so the score is 0."), trustPhrases(score)...)
+		return append(strings.Fields("No findings to score, so there is no score."), trustPhrases(score)...)
 	}
 	phrases := []string{
 		fmt.Sprintf("(safe %d", score.SafeCount),
@@ -421,8 +428,7 @@ func CalculateQRAMMReadiness(score *types.MigrationScore) *types.QRAMMReadiness 
 		readiness.AssessmentLevel = 1
 		readiness.MappingLevel = 1
 		readiness.Recommendations = []string{
-			"No cryptographic assets discovered. Run scan on additional directories.",
-			"Consider scanning dependencies (package.json, go.mod, requirements.txt).",
+			"There are no findings to score. Check that the scan covered every folder you meant, and what a baseline or a config file left out.",
 		}
 		return readiness
 	}

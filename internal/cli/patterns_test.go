@@ -25,7 +25,8 @@ type patternsJSONView struct {
 		ID          string   `json:"id"`
 		Name        string   `json:"name"`
 		Category    string   `json:"category"`
-		Severity    string   `json:"severity"`
+		Severity    int      `json:"severity"`
+		SevName     string   `json:"severityName"`
 		QuantumRisk string   `json:"quantumRisk"`
 		Algorithm   string   `json:"algorithm"`
 		KeySize     int      `json:"keySize"`
@@ -152,7 +153,7 @@ func TestPatternsCmdIsRegistered(t *testing.T) {
 // The catalogue is read from the matcher the scanner builds: every entry it
 // prints is a pattern the scanner runs, and every pattern the scanner runs is
 // printed once, in the order the scanner checks them.
-func TestPatternsListTextPrintsEveryPatternTheScannerRuns(t *testing.T) {
+func TestPatternsListTextPrintsEveryPattern(t *testing.T) {
 	all := scannerPatterns(t)
 	want := idsOf(all, everyPattern)
 
@@ -188,7 +189,7 @@ func TestPatternsListTextPrintsEveryPatternTheScannerRuns(t *testing.T) {
 	}
 }
 
-func TestPatternsListJSONCarriesEachPatternAsTheScannerDefinesIt(t *testing.T) {
+func TestPatternsListJSONCarriesEveryPattern(t *testing.T) {
 	all := scannerPatterns(t)
 	view := patternsJSON(t, "patterns", "list", "--format", "json")
 
@@ -203,7 +204,7 @@ func TestPatternsListJSONCarriesEachPatternAsTheScannerDefinesIt(t *testing.T) {
 		for _, c := range []struct{ field, got, want string }{
 			{"name", got.Name, p.Name},
 			{"category", got.Category, p.Category},
-			{"severity", got.Severity, p.Severity.String()},
+			{"severityName", got.SevName, p.Severity.String()},
 			{"quantumRisk", got.QuantumRisk, string(p.Quantum)},
 			{"algorithm", got.Algorithm, p.Algorithm},
 			{"description", got.Description, p.Description},
@@ -213,6 +214,9 @@ func TestPatternsListJSONCarriesEachPatternAsTheScannerDefinesIt(t *testing.T) {
 			if c.got != c.want {
 				t.Errorf("%s: %s = %q, the scanner's pattern has %q", p.ID, c.field, c.got, c.want)
 			}
+		}
+		if got.Severity != int(p.Severity) {
+			t.Errorf("%s: severity = %d, the scanner's pattern has %d", p.ID, got.Severity, p.Severity)
 		}
 		if got.KeySize != p.KeySize {
 			t.Errorf("%s: keySize = %d, the scanner's pattern has %d", p.ID, got.KeySize, p.KeySize)
@@ -224,7 +228,7 @@ func TestPatternsListJSONCarriesEachPatternAsTheScannerDefinesIt(t *testing.T) {
 	}
 }
 
-func TestPatternsSearchMatchesNamesAndExpressions(t *testing.T) {
+func TestPatternsSearchMatchesNamesAndRegex(t *testing.T) {
 	all := scannerPatterns(t)
 	tests := []struct {
 		term string
@@ -308,7 +312,7 @@ func TestPatternFilterSelects(t *testing.T) {
 	}
 }
 
-func TestPatternsFilterByCategoryAndQuantumRisk(t *testing.T) {
+func TestPatternsFilterByCategoryAndRisk(t *testing.T) {
 	all := scannerPatterns(t)
 	tests := []struct {
 		name string
@@ -385,7 +389,7 @@ func TestPatternsRejectsValuesItDoesNotKnow(t *testing.T) {
 	}
 }
 
-func TestPatternsSearchWithNoMatchSaysSoAndSucceeds(t *testing.T) {
+func TestPatternsSearchWithNoMatchSucceeds(t *testing.T) {
 	const term = "no-pattern-has-this-term"
 	all := scannerPatterns(t)
 	if ids := idsOf(all, func(p patterns.Pattern) bool { return searchSelects(p, term) }); len(ids) > 0 {

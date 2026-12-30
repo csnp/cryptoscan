@@ -5,6 +5,100 @@ All notable changes to CryptoScan are recorded here. This project follows
 
 ## [Unreleased]
 
+### Upgrading from 1.5
+
+What you may notice when you come from 1.5.0, and what to do. The entries
+below give the details.
+
+- **`gate` and `scan --fail-on` with a `.cryptoscan.yaml` that you did not
+  name.** The run exits 1 when that file removed a finding at or above the
+  threshold, or does not parse, and `gate` does not take a `failOn` above high
+  from it. Pass `--config <path>` to use the file, or `--no-config` to leave it
+  out. Fix a file that does not parse.
+- **More files are searched**, such as `license_check.py`. A gate can fail on a
+  finding that was there before. Fix it, or accept it with a `--baseline`.
+- **There are new patterns**, such as Node.js `createCipher`,
+  `rejectUnauthorized: false` and OpenSSL `ECDSA_do_sign`. A gate can fail on
+  them too. Fix the finding, accept it with a `--baseline`, or leave the
+  pattern out with `--ignore <ID>`.
+- **The names Falcon, Kyber and LMS on their own are mostly no longer
+  reported.** Other software has these names too. A report can have fewer
+  findings and another score. If you use one of the three algorithms, check
+  that the report still lists it.
+- **Each library in a manifest is listed**, where 1.5.0 listed one per manifest.
+  A gate can fail on the others, also with a baseline saved by 1.5.0. Look at
+  them, then save the baseline again.
+- **A `package.json` list under `Dependencies`, with a capital letter, is not
+  read**, as npm does not read it. A gate that failed on a library there can
+  pass. If the project uses the library, write the key as `dependencies`.
+- **A relative `baseline:` in a config file is read from that file's folder.**
+  1.5.0 read it from the working directory. `baseline: ci/baseline.json` in
+  `ci/cs.yaml` now stops with `no such file or directory`. Write
+  `baseline: baseline.json`.
+- **A file that cannot be read, or a `package.json` that cannot be decoded,
+  fails `gate` and `scan --fail-on`.** Fix the file, or leave it out with
+  `--exclude`.
+- **`gate README.md` exits 1**, and so do `gate` and `scan --fail-on` on any
+  other single file that is not searched because of its name. Run them on the
+  folder.
+- **`--exclude ./name` leaves out only that path in the scanned folder.** It
+  left out every file with that name. To do that, write `--exclude name`. The
+  same goes for `ignore.files` in a config file.
+- **`**` in `--exclude` and `ignore.files` stands for any number of folders,
+  including none.** It stood for exactly one. `src/**/*.pb.go` now also leaves
+  out `src/x.pb.go` and `src/api/v1/z.pb.go`, and `**/*` leaves out every file.
+  Look at the number of files in the report, and write a narrower pattern if it
+  is lower than you expect.
+- **`--include` takes a folder or a path.** `--include src` and
+  `--include "src/*"` scanned nothing on their own, and now bring in every file
+  under each folder named `src`. Write `./src` for the one at the top.
+- **One file named like `sign_docs.py` is reported.** `scan` and `gate` on that
+  file dropped its findings and exited 0. A HIGH or CRITICAL one now fails the
+  gate. Fix it, or accept it with a `--baseline`.
+- **`--max-depth` and `--context` work.** 1.5.0 ignored them. A scan with
+  `--max-depth 1` reads only the files directly in the folder and can find
+  less. Remove the option to search everything. A negative number is an error.
+- **`--group-by` with a value other than `file`, `severity`, `category` or
+  `quantum` is an error.** Correct the value or remove the option. The last
+  three, and `--git-history`, have no effect, as in 1.5.0. A line on standard
+  error says so. You can remove them.
+- **`--ignore`, `--ignore-category` and `--min-severity` also apply to
+  libraries in manifests.** A gate that failed on a library can pass. To have
+  it back, take its ID or category out of the option, or lower the severity.
+- **SARIF: `ruleId` is the pattern ID**, as in `RSA-001`, where it was
+  `RSA-001-2-6`. Code scanning treats these as other rules, so expect alerts to
+  close and open again once, and dismiss again those you had dismissed.
+- **JSON: advice on a finding that needs no change is in `guidance`**, and its
+  `fix` is empty. Read `guidance` too, or read `remediation`, which has the
+  text in both cases.
+- **JSON: `securityLevel` holds only what a standard states.**
+  `quantumSecurityBits` is gone, and `classicalBits` is left out for DES, 3DES,
+  ChaCha20, SHA-1 and post-quantum algorithms. A filter on these numbers can
+  find nothing and gives no error. Filter on `severity` or `quantumRisk`
+  instead, which every finding has.
+- **JSON has new keys**, such as `severityName` and `skippedKinds`. If your
+  reader stops at a key that it does not know, allow them.
+- **JSON: a scan of a repository address gives each `file` from the top of the
+  repository**, and has no `metadata.scanRoot`. Remove any step that cuts the
+  temporary folder off the paths.
+- **With `-f json`, notes about files that were not scanned go to standard
+  error.** Do not join the two streams with `2>&1`.
+- **A report with nothing to score shows no score**, where it showed
+  `0.0% [CRITICAL]`. In JSON the level is `UNSCORED`. Read
+  `migrationScore.totalCount` first: when it is 0, there is no score.
+- **CBOM: `metadata.component` is the project that was scanned.** It has no
+  `description`. Read the score and its level, when there is
+  one, from `metadata.properties`.
+- **CBOM: some components change.** A finding with a key size or a parameter set
+  has its own, such as `RSA-1024` or `ML-KEM-768`. `TLS` has the `assetType`
+  `protocol`. `Hardcoded Key Size` and `Post-Quantum Crypto Library` are gone.
+  Compare one new CBOM with your last.
+- **CBOM: `nistQuantumSecurityLevel` follows the parameter set**, where it was 1
+  for every post-quantum algorithm. It is 0 for RSA and elliptic curves, and
+  left out when the source names no parameter set. `classicalSecurityLevel` is
+  left out for ChaCha20 and for AES without a key length. Check any rule that
+  compares these numbers.
+
 ### Added
 
 - **A finding says which parameter set or AES key length its line names.**
@@ -233,8 +327,8 @@ All notable changes to CryptoScan are recorded here. This project follows
   come from gives that number.
   `securityLevel` has `nistQuantumLevel`, with 0 when the algorithm meets
   none of the NIST categories, and `classicalBits` where the standard gives a
-  number, so it is left out for DES, 3DES, ChaCha20 and SHA-1. A finding with
-  neither has no `securityLevel`. Upgrading: a filter on these numbers can find
+  number, so it is left out for DES, 3DES, ChaCha20, SHA-1 and post-quantum
+  algorithms. A finding with neither has no `securityLevel`. Upgrading: a filter on these numbers can find
   nothing and gives no error. Filter on `severity` or `quantumRisk` instead,
   which every finding has.
 - **Release binaries are built with Go 1.26.12, where 1.5.0 used Go 1.21.** They
@@ -332,17 +426,13 @@ All notable changes to CryptoScan are recorded here. This project follows
   its rule's help is the action for a certificate the root signed. The
   results carry no `partialFingerprints`.
 
-- **A JSON finding names its severity.** `--format json` wrote each finding's
-  severity as a number from 0 to 4, as in `"severity": 3`, while
-  `summary.bySeverity` is keyed by name. Each finding now carries the name, as
-  in `"severity": "HIGH"`, the form `summary.bySeverity`, the text report, CSV
-  and `cryptoscan patterns list --format json` use. A reader that compared the
-  number has to compare the name. A JSON report written by an earlier release,
-  with numbers, still loads as a `--baseline`.
-- **Every JSON finding has `algorithm` and `keySize`.** Both keys were left out
-  of a finding that had no value for them. They are now on every finding, as
-  `null` when the pattern names no algorithm or records no key size, and they
-  are the last two keys of the finding object.
+- **A JSON finding also names its severity.** `severity` is still a number,
+  from 0 (INFO) to 4 (CRITICAL), as in `"severity": 3`. The new key
+  `severityName` holds the name, as in `"severityName": "HIGH"`, the form
+  `summary.bySeverity`, the text report and CSV use. The `scan`, `gate`, `pqc`
+  and `patterns` commands all write both keys. A JSON report whose `severity`
+  is a name, as builds made between 1.5.0 and this release wrote it, still
+  loads as a `--baseline`.
 - **CBOM components describe more of what was found.** In `--format cbom` and
   `cryptoscan cbom` output, AES-GCM and ChaCha20-Poly1305 have the primitive
   `ae`, the CycloneDX value for authenticated encryption, where they had
@@ -515,6 +605,25 @@ All notable changes to CryptoScan are recorded here. This project follows
   report, and a HIGH or CRITICAL one fails `gate`. A translated document whose
   language code is also an ending of source files, such as `README.cs` or
   `README.pl`, is scanned as source too; `--exclude` leaves it out.
+- **A report with nothing to score prints no score.** A project without
+  cryptography, and a report whose findings are all in the baseline, got a
+  migration readiness of `0.0% [CRITICAL]` and the advice "No cryptographic
+  assets discovered". The box now says `No findings to score, so there is no
+  score.` and how many files were read, in the `scan`, `gate` and `pqc`
+  reports. A report that is empty because of a baseline ends with, for
+  example, `No new findings: 3 findings are in the baseline`. When findings
+  were withheld, are below `--min-severity`, or are left out by `--ignore` or
+  `--ignore-category`, the report says that, with or without a baseline, and
+  has no check mark. Library imports, SHA-2 and AES findings, which are left
+  out by default, do not remove the check mark after a baseline. When there is
+  no other reason and library imports, or
+  SHA-2 and AES findings, are left out by default, it says so and gives the
+  command that shows them. All of these ended with
+  `No cryptographic findings detected`. `narrativeSuppressedCount` in JSON
+  keeps its number when a baseline is used, where it became 0. In JSON every
+  `migrationScore` key is still there: `score` and `totalCount` are 0, and
+  `level` is `UNSCORED` where it was `CRITICAL`
+  ([#85](https://github.com/csnp/cryptoscan/issues/85)).
 - **Source piped to a scan is read from its first byte.** When the target is a
   pipe, as in `git show HEAD:server.crt | cryptoscan gate /dev/stdin`,
   releases 1.0.0 to 1.5.0 lose the first eight bytes it holds to the check for
@@ -962,29 +1071,30 @@ All notable changes to CryptoScan are recorded here. This project follows
   `crypto-samples` from the same build print it identically. Six text
   reports of `crypto-samples` run with `--stream=false` are identical apart
   from their Time, Duration and Speed lines.
-- **Four `scan` flags that were parsed and ignored now work or are gone.**
+- **`scan` flags that were parsed and ignored now work, or say that they have
+  no effect.**
   Their help text said so, and a flag that parses and does nothing is a dead
   end in the one place meant to unblock the user. `--max-depth` limits the
   walk: `--max-depth 1` scans only the files directly in the target, `2` adds
   the files in its subdirectories, and so on. `--context` sets how many
   source lines a finding keeps before and after its match, in the text report
   and in `sourceContext` of the JSON report; the default is still 3, and
-  `--context 0` keeps the matched line alone. `--group-by` accepts `file`,
-  the one value it implements; `severity`, `category` and `quantum` are
-  rejected with `unknown --group-by "severity" (valid: file)` before anything
-  is scanned.
-  `--git-history` is removed: passing it fails with `unknown flag:
-  --git-history` instead of scanning the working tree as if the history had
-  been asked for. `--progress` was parsed and ignored as well, with no note
+  `--context 0` keeps the matched line alone. `--group-by` groups by `file`.
+  The values `severity`, `category` and `quantum` still run the same scan as
+  before, and one line on standard error says that they have no effect. So
+  does `--git-history`: the scan reads the working tree. Neither is in the
+  help any more. `--group-by` rejects any other value before anything is
+  scanned. `--progress` was parsed and ignored as well, with no note
   in its help: the progress line appeared on a terminal after every 50 files
   whether or not the flag was given. It is now printed only with `-p` or
   `--progress`, for text output on a terminal, at the first file scanned and
   then every 50 files. A negative `--max-depth` or `--context` is rejected.
-  A test scans a small tree with and without each flag and fails when the
-  report, exit code and error are the same, so a flag cannot be listed
-  without an effect. In the `scanner` package, `Config` gains `ContextLines`
-  and loses `ScanGitHistory`, which nothing read; a `Config` built without
-  `ContextLines` keeps only the matched line.
+  A test scans a small tree with and without each flag in the help and fails
+  when the report, exit code and error are the same, so a flag cannot be
+  listed without an effect. In the `scanner` package, `Config` gains
+  `ContextLines`, and `ScanGitHistory`, which nothing reads, is marked
+  deprecated; a `Config` built without `ContextLines` keeps only the matched
+  line.
 - **The `pqc` text view names the files the scan did not read.** In 1.5.0 it
   said nothing of files that could not be analyzed, files skipped as minified or
   `node_modules` directories. It now lists them as the scan report does.

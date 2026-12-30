@@ -245,18 +245,19 @@ func writePatternsText(w io.Writer, selected []patterns.Pattern, total int, filt
 
 // patternEntry is one pattern in the JSON the patterns commands print.
 type patternEntry struct {
-	ID          string   `json:"id"`
-	Name        string   `json:"name"`
-	Category    string   `json:"category"`
-	Severity    string   `json:"severity"`
-	QuantumRisk string   `json:"quantumRisk"`
-	Algorithm   string   `json:"algorithm,omitempty"`
-	KeySize     int      `json:"keySize,omitempty"`
-	Description string   `json:"description"`
-	Remediation string   `json:"remediation"`
-	References  []string `json:"references,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	Regex       string   `json:"regex"`
+	ID           string           `json:"id"`
+	Name         string           `json:"name"`
+	Category     string           `json:"category"`
+	Severity     scanner.Severity `json:"severity"` // 0 (INFO) to 4 (CRITICAL), as in a finding
+	SeverityName string           `json:"severityName"`
+	QuantumRisk  string           `json:"quantumRisk"`
+	Algorithm    string           `json:"algorithm,omitempty"`
+	KeySize      int              `json:"keySize,omitempty"`
+	Description  string           `json:"description"`
+	Remediation  string           `json:"remediation"`
+	References   []string         `json:"references,omitempty"`
+	Tags         []string         `json:"tags,omitempty"`
+	Regex        string           `json:"regex"`
 }
 
 // writePatternsJSON writes the tool and the selected patterns as one JSON
@@ -265,18 +266,19 @@ func writePatternsJSON(w io.Writer, selected []patterns.Pattern) error {
 	entries := make([]patternEntry, 0, len(selected))
 	for _, p := range selected {
 		entries = append(entries, patternEntry{
-			ID:          p.ID,
-			Name:        p.Name,
-			Category:    p.Category,
-			Severity:    p.Severity.String(),
-			QuantumRisk: string(p.Quantum),
-			Algorithm:   p.Algorithm,
-			KeySize:     p.KeySize,
-			Description: p.Description,
-			Remediation: p.Remediation,
-			References:  p.References,
-			Tags:        p.Tags,
-			Regex:       p.Regex.String(),
+			ID:           p.ID,
+			Name:         p.Name,
+			Category:     p.Category,
+			Severity:     p.Severity,
+			SeverityName: p.Severity.String(),
+			QuantumRisk:  string(p.Quantum),
+			Algorithm:    p.Algorithm,
+			KeySize:      p.KeySize,
+			Description:  p.Description,
+			Remediation:  p.Remediation,
+			References:   p.References,
+			Tags:         p.Tags,
+			Regex:        p.Regex.String(),
 		})
 	}
 	data, err := json.Marshal(struct {

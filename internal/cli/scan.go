@@ -61,6 +61,11 @@ var (
 	formatNames   = []string{"text", "json", "csv", "sarif", "cbom"}
 	severityNames = []string{"info", "low", "medium", "high", "critical"}
 	groupByNames  = []string{"file"}
+
+	// groupByWithoutEffect lists the --group-by values that 1.5.0 took and
+	// ignored. They are still taken, and a line on standard error says that
+	// they have no effect.
+	groupByWithoutEffect = []string{"severity", "category", "quantum"}
 )
 
 // outputUsage is the --output help of the commands that write their report to
@@ -162,6 +167,12 @@ func init() {
 	scanCmd.Flags().BoolVar(&noColor, "no-color", false, "Disable colored output")
 	scanCmd.Flags().BoolVar(&jsonPretty, "pretty", false, "Pretty print JSON output")
 	scanCmd.Flags().StringVarP(&groupBy, "group-by", "g", "", "Group the text report by: "+strings.Join(groupByNames, ", "))
+	// 1.5.0 took this flag and ignored it. A deprecated flag is not in the
+	// help, and cobra prints the text here on standard error when it is given.
+	scanCmd.Flags().Bool("git-history", false, "Scan the Git history")
+	if err := scanCmd.Flags().MarkDeprecated("git-history", "it has no effect: a scan reads the working tree, not the Git history"); err != nil {
+		panic(err)
+	}
 	scanCmd.Flags().IntVarP(&contextLines, "context", "c", 3, "Lines of source to show before and after each finding, in text and JSON output")
 	scanCmd.Flags().BoolVar(&streamFindings, "stream", true, "Show findings as they are discovered, up to the first "+strconv.Itoa(maxStreamedMatches)+" matches")
 	scanCmd.Flags().BoolVar(&includeImports, "include-imports", false, "Include library import findings (normally suppressed as low-value)")
@@ -401,6 +412,10 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 	}
 	// Both are accepted in any letter case and compared in lower case below.
 	outputFormat = strings.ToLower(outputFormat)
+	if containsFold(groupByWithoutEffect, groupBy) {
+		fmt.Fprintf(os.Stderr, "cryptoscan: --group-by %s has no effect. The value that has one is %s.\n", groupBy, strings.Join(groupByNames, ", "))
+		groupBy = ""
+	}
 	groupBy = strings.ToLower(groupBy)
 	minSev, err := parseSeverity(minSeverity)
 	if err != nil {
@@ -570,6 +585,7 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 		withheld := results.ConfigWithheld
 		var accepted []bool
 		results.Findings, accepted = applyBaseline(results.Findings, withheld, results.Metadata[scanner.MetadataScanRoot], baseline)
+		results.BaselineAccepted = len(before) - len(results.Findings)
 		if results.Config != nil {
 			// A finding the config file removed that the baseline accepts
 			// would not be in the report without the file either.
@@ -590,7 +606,9 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 			results.Config.FindingsRemoved.BySeverity = results.Config.FindingsRemoved.BySeverity.Plus(bySeverity)
 		}
 		// Recalculate summary and migration score after filtering
+		narrative := results.Summary.NarrativeSuppressed
 		results.Summary = calculateSummary(results.Findings)
+		results.Summary.NarrativeSuppressed = narrative
 		results.Summary.DocumentationSuppressed = countWithheldDocumentation(before, results, baseline)
 		results.MigrationScore = analyzer.CalculateMigrationScoreForRoot(results.Findings, results.ScanRoot)
 	}
@@ -1284,13 +1302,17 @@ func checkOptionValues(cfgFile *config.Config, cfgPath string) error {
 		valid               []string
 		emptyIsUnset        bool
 	}
+	grouping := groupBy
+	if containsFold(groupByWithoutEffect, grouping) {
+		grouping = ""
+	}
 	// --format defaults to text, so an empty value was typed on purpose. For
 	// the other options an empty value means the option was not set.
 	options := []option{
 		{"--format", outputFormat, "", formatNames, false},
 		{"--min-severity", minSeverity, "", severityNames, true},
 		{"--fail-on", failOn, "", severityNames, true},
-		{"--group-by", groupBy, "", groupByNames, true},
+		{"--group-by", grouping, "", groupByNames, true},
 	}
 	if cfgFile != nil {
 		// Named by their keys in the config file.

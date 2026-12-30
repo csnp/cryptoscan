@@ -69,7 +69,7 @@ The JSON output of `scan` and `gate` carries the count under `skipped`: the numb
 
 `--include-skipped`, which `scan`, `gate`, `cbom` and `pqc` take, scans these directories. `--exclude` patterns, the config file's `ignore.files` and `--max-depth` still apply, and so do the default patterns that name files, such as `*.lock`. When the target is a repository URL, the `.git` directory of the clone the scan makes is neither counted nor scanned, since the clone creates it.
 
-Code under `docs`, `doc`, `documentation` and `wiki` directories is classified as documentation and is not read, with or without `--include-skipped`. `--include-docs` reads it. When files in these directories were left out, the report names the directories ([below](#files-that-are-not-scanned)).
+Code under `docs`, `doc`, `documentation` and `wiki` directories is classified as documentation and is not read, with or without `--include-skipped`. `--include-docs` reads it. When documentation, text or code in these directories was left out, the report names the directories ([below](#files-that-are-not-scanned)).
 
 ### Files that are not scanned
 
@@ -138,7 +138,7 @@ DSA is not detected: standalone DSA key generation matches no pattern. The RSA-0
 
 The score formula: `(Safe + Hybrid×0.8 + Partial×0.3) / Total × 100`
 
-The report labels the score with a risk level: CRITICAL when any finding is CRITICAL or the score is below 25%, HIGH below 50%, MEDIUM below 75%, and LOW from 75% up. The levels are set by `DetermineRiskLevel` in `pkg/analyzer/scoring.go`. A target with no cryptography in it scores `0.0% [CRITICAL]`; nothing was measured, so read that as an absence of evidence rather than a risk.
+The report labels the score with a risk level: CRITICAL when any finding is CRITICAL or the score is below 25%, HIGH below 50%, MEDIUM below 75%, and LOW from 75% up. The levels are set by `DetermineRiskLevel` in `pkg/analyzer/scoring.go`. A report with no findings to score, such as that of a project without cryptography or one whose findings are all in the baseline, has no score. The panel says so and gives the number of files that were read. In JSON, `migrationScore.totalCount` and `migrationScore.score` are 0 then and `migrationScore.level` is `UNSCORED`. Releases 1.1.0 to 1.5.0 print `0.0% [CRITICAL]` for such a report.
 
 The same panel shows the QRAMM Dimension 1 practice levels. What `cryptoscan scan .` printed in `crypto-samples/`, built from the v1.4.0 tag on 2026-10-16, trimmed to the score and QRAMM rows:
 

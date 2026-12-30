@@ -424,8 +424,8 @@ func TestTrustPatternsListedAndSearchable(t *testing.T) {
 			continue
 		}
 		listed++
-		if p.Severity != severities[p.ID] || p.Category != "Trust" {
-			t.Errorf("%s: severity %s, category %s; want %s, Trust", p.ID, p.Severity, p.Category, severities[p.ID])
+		if p.SevName != severities[p.ID] || p.Category != "Trust" {
+			t.Errorf("%s: severity %s, category %s; want %s, Trust", p.ID, p.SevName, p.Category, severities[p.ID])
 		}
 		if !slices.Equal(p.References, []string{trustPages[p.ID]}) {
 			t.Errorf("%s: references %v, want [%s]", p.ID, p.References, trustPages[p.ID])

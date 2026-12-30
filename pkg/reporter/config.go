@@ -102,27 +102,76 @@ func rerunWithoutConfig(c *scanner.ConfigReport, target string) string {
 
 // noFindingsHeadline replaces "No cryptographic findings detected" when the
 // report is empty and a file could not be analyzed, the config file removed or
-// skipped something, or findings are withheld because of the path of their
-// file, since the scan did not establish that nothing was there.
+// skipped something, or a match was left out by an option, by default or for its
+// context, since the scan did not establish that nothing was there. The summary
+// above it has a line for each kind of withheld finding, so one number here
+// covers both.
 func noFindingsHeadline(results *scanner.Results) string {
 	var reasons []string
 	if len(results.UnanalyzedFiles) > 0 {
 		reasons = append(reasons, UnanalyzedCount(results.UnanalyzedFiles))
 	}
+	found := "what was found"
 	if c := results.Config; c.Any() {
 		var parts []string
 		if n := c.FindingsRemoved.Total; n > 0 {
 			parts = append(parts, "removed "+countOf(n, "finding", "findings"))
+			found = "what else was found"
 		}
 		if skipped := skippedPathsText(c); skipped != "" {
 			parts = append(parts, "kept "+skipped+" out of the scan")
 		}
 		reasons = append(reasons, "the config file "+strings.Join(parts, " and "))
 	}
-	if n := results.Summary.DocumentationSuppressed; n > 0 {
-		reasons = append(reasons, countOf(n, "finding was", "findings were")+" withheld as documentation")
+	// The config file has already said what its own baseline removed.
+	if n := results.BaselineAccepted; n > 0 && (results.Config == nil || results.Config.FindingsRemoved.Baseline == 0) {
+		reasons = append(reasons, countOf(n, "finding is", "findings are")+" in the baseline")
+		found = "what else was found"
+	}
+	if n := results.Summary.DocumentationSuppressed + results.Summary.NarrativeSuppressed; n > 0 {
+		as := " withheld as documentation"
+		if results.Summary.NarrativeSuppressed > 0 {
+			as += ", log or comment text"
+		}
+		reasons = append(reasons, countOf(n, "finding was", "findings were")+as)
+		found = "what else was found"
+	}
+	if results.LeftOut.Ignored {
+		reasons = append(reasons, found+" is left out by --ignore or --ignore-category")
+		found = "what else was found"
+	}
+	if results.LeftOut.BelowMinSeverity {
+		reasons = append(reasons, found+" is below --min-severity")
+	}
+	// Most projects import a library, so what is left out by default is named
+	// only when nothing else explains the empty report.
+	if len(reasons) == 0 {
+		return "No findings reported: " + leftOutByDefault(results)
 	}
 	return "No findings reported: " + strings.Join(reasons, ", and ")
+}
+
+// leftOutByDefault says which findings the scan leaves out unless it is asked
+// for them, and gives the command that shows them. No option for them shows one
+// that is below the minimum severity.
+func leftOutByDefault(results *scanner.Results) string {
+	if !results.LeftOut.Imports && !results.LeftOut.QuantumSafe {
+		return "what was found is below the minimum severity"
+	}
+	what, command := "", "cryptoscan scan "+results.ScanTarget
+	if results.LeftOut.Imports {
+		what = "library imports"
+		command += " --include-imports"
+	}
+	if results.LeftOut.QuantumSafe {
+		if what != "" {
+			what += ", SHA-2 and AES findings"
+		} else {
+			what = "SHA-2 and AES findings"
+		}
+		command += " --include-quantum-safe"
+	}
+	return what + " are left out by default\n    Show them with: " + command
 }
 
 func skippedPathsText(c *scanner.ConfigReport) string {

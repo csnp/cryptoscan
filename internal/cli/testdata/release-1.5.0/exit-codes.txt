@@ -1,0 +1,83 @@
+# exit code, command, options
+0 scan
+0 scan --format text
+0 scan --format json
+0 scan --format csv
+0 scan --format sarif
+0 scan --format cbom
+0 scan -f json
+0 scan --output {out}/report.txt
+0 scan -o {out}/report.txt
+0 scan --include *.py
+0 scan -i *.py
+0 scan --exclude sub/*
+0 scan -e sub/*
+0 scan --max-depth 3
+0 scan -d 3
+0 scan --git-history
+0 scan --progress
+0 scan -p
+0 scan --min-severity high
+0 scan --min-severity critical
+0 scan --no-color
+0 scan --pretty --format json
+0 scan --group-by file
+0 scan --group-by severity
+0 scan --group-by category
+0 scan --group-by quantum
+0 scan -g severity
+0 scan --group-by SEVERITY
+0 scan --context 5
+0 scan -c 0
+0 scan --stream
+0 scan --stream=false
+0 scan --include-imports
+0 scan --include-quantum-safe
+0 scan --include-narrative
+0 scan --verbose
+0 scan -v
+0 scan --ignore RSA-001
+0 scan --ignore-category Certificate
+1 scan --fail-on info
+1 scan --fail-on low
+1 scan --fail-on medium
+1 scan --fail-on high
+0 scan --fail-on critical
+0 scan --fail-on high --baseline {out}/baseline.json
+0 scan --fail-on high --ignore RSA-001,SHA1-001
+0 scan --config {out}/cryptoscan.yaml
+0 scan --no-config
+1 gate
+1 gate --format text
+1 gate --format json
+1 gate --format sarif
+1 gate -f json
+0 gate --fail-on critical
+1 gate --fail-on low
+0 gate --baseline {out}/baseline.json
+1 gate --config {out}/cryptoscan.yaml
+1 gate --ignore RSA-001
+0 gate --ignore RSA-001,SHA1-001
+1 gate --ignore-category Certificate
+1 gate --no-color
+0 cbom
+0 cbom --output {out}/report.json
+0 cbom -o {out}/report.json
+0 cbom --include *.py
+0 cbom -i *.py
+0 cbom --exclude sub/*
+0 cbom -e sub/*
+0 cbom --ignore RSA-001
+0 cbom --ignore-category Certificate
+0 cbom --config {out}/cryptoscan.yaml
+0 pqc
+0 pqc --format text
+0 pqc --format json
+0 pqc -f json
+0 pqc --include *.py
+0 pqc -i *.py
+0 pqc --exclude sub/*
+0 pqc -e sub/*
+0 pqc --ignore RSA-001
+0 pqc --config {out}/cryptoscan.yaml
+0 pqc --no-color

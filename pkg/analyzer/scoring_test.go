@@ -46,7 +46,7 @@ func TestCalculateMigrationScoreStatesMethod(t *testing.T) {
 	}
 }
 
-func TestCalculateMigrationScoreMethodWithNoFindings(t *testing.T) {
+func TestMigrationScoreMethodWithNoFindings(t *testing.T) {
 	score := CalculateMigrationScore(nil)
 
 	if score.Method == "" {
@@ -55,9 +55,12 @@ func TestCalculateMigrationScoreMethodWithNoFindings(t *testing.T) {
 	if strings.Contains(score.Method, "/ 0") {
 		t.Errorf("Method divides by zero: %q", score.Method)
 	}
+	if score.Level != LevelUnscored {
+		t.Errorf("Level = %q, want %q", score.Level, LevelUnscored)
+	}
 }
 
-func TestCalculateMigrationScoreCountsTestDirectoryFindings(t *testing.T) {
+func TestMigrationScoreCountsTestDirectories(t *testing.T) {
 	findings := []types.Finding{
 		scoringFinding("tests/x.py", types.QuantumVulnerable),
 		scoringFinding("test/a.go", types.QuantumVulnerable),
@@ -82,7 +85,7 @@ func TestCalculateMigrationScoreCountsTestDirectoryFindings(t *testing.T) {
 	}
 }
 
-func TestCalculateMigrationScoreForRootIgnoresDirectoriesAboveTheTarget(t *testing.T) {
+func TestMigrationScoreIgnoresFoldersAbove(t *testing.T) {
 	root := "/home/user/tests/project"
 	findings := []types.Finding{
 		scoringFinding(root+"/src/a.go", types.QuantumVulnerable),
@@ -138,7 +141,7 @@ func TestTopRiskFilesOrdersTiedFilesByPath(t *testing.T) {
 	}
 }
 
-func TestNoQuantumSafeRecommendationRespectsHybridFindings(t *testing.T) {
+func TestQuantumSafeAdviceRespectsHybridUse(t *testing.T) {
 	const noSafe = "No quantum-safe algorithms detected"
 
 	hybrid := scoringFinding("src/kex.go", types.QuantumVulnerable)

@@ -180,7 +180,7 @@ type flagEffect struct {
 // TestScanFlagsEachChangeTheOutput runs every flag scan --help lists with and
 // without the flag and fails when the two runs are the same, so that a flag
 // that parses and does nothing cannot be advertised. A flag without a case
-// here fails the test too.
+// here fails the test too, unless the help leaves it out.
 func TestScanFlagsEachChangeTheOutput(t *testing.T) {
 	ignoreRSA := "ignore:\n  patterns:\n    - RSA-001\n"
 	cases := map[string]flagEffect{
@@ -223,7 +223,7 @@ func TestScanFlagsEachChangeTheOutput(t *testing.T) {
 	// --help is cobra's own flag; TestScanHelpFlagPrintsUsage covers it.
 	scanCmd.InitDefaultHelpFlag()
 	scanCmd.Flags().VisitAll(func(f *pflag.Flag) {
-		if _, ok := cases[f.Name]; !ok && f.Name != "help" {
+		if _, ok := cases[f.Name]; !ok && f.Name != "help" && !f.Hidden {
 			t.Errorf("scan --help lists --%s, but this test has no case showing what it changes", f.Name)
 		}
 	})
@@ -280,26 +280,56 @@ func TestScanHelpFlagPrintsUsage(t *testing.T) {
 	}
 }
 
-// TestScanRejectsGitHistory: the flag never scanned anything beyond the
-// working tree and was removed, so passing it is an error rather than a
-// scan that silently did not do what was asked.
-func TestScanRejectsGitHistory(t *testing.T) {
-	resetScanFlags(t)
-	dir := t.TempDir()
-	stdout, _, err := executeScan(t, dir, "--git-history")
-	if err == nil || err.Error() != "unknown flag: --git-history" {
-		t.Fatalf("scan --git-history: err = %v, want unknown flag: --git-history", err)
+// TestScanAcceptsWhatItNoLongerNeeds: 1.5.0 took --git-history and three more
+// --group-by values and ignored them. A command line that passes one gives the
+// same report as without it, and one line on standard error says that it has
+// no effect.
+func TestScanAcceptsWhatItNoLongerNeeds(t *testing.T) {
+	dir := flagFixture(t)
+	run := func(t *testing.T, args ...string) (stdout, stderr string) {
+		t.Helper()
+		resetScanFlags(t)
+		var cobraOutput string
+		var err error
+		stderr = captureStderr(func() {
+			stdout, cobraOutput, err = executeScan(t, append([]string{dir, "--format", "json"}, args...)...)
+		})
+		if err != nil {
+			t.Fatalf("scan %s: %v", strings.Join(args, " "), err)
+		}
+		return normalizeScanOutput(scanOutcome{stdout: stdout}), cobraOutput + stderr
 	}
-	if stdout != "" {
-		t.Errorf("scan --git-history printed before failing:\n%s", stdout)
+	plain, plainErr := run(t)
+	for _, tt := range []struct {
+		args []string
+		line string
+	}{
+		{[]string{"--git-history"}, "Flag --git-history has been deprecated, it has no effect: a scan reads the working tree, not the Git history\n"},
+		{[]string{"--group-by", "severity"}, "cryptoscan: --group-by severity has no effect. The value that has one is file.\n"},
+		{[]string{"--group-by", "Category"}, "cryptoscan: --group-by Category has no effect. The value that has one is file.\n"},
+		{[]string{"-g", "quantum"}, "cryptoscan: --group-by quantum has no effect. The value that has one is file.\n"},
+	} {
+		t.Run(strings.Join(tt.args, " "), func(t *testing.T) {
+			stdout, stderr := run(t, tt.args...)
+			if stdout != plain {
+				t.Errorf("the report differs from the one without the option:\n%s", firstDifference(plain, stdout))
+			}
+			// Cobra keeps the lines it printed for earlier runs in this process
+			// and prints them again. A user's process has one run.
+			for strings.HasPrefix(stderr, tt.line+tt.line) {
+				stderr = strings.TrimPrefix(stderr, tt.line)
+			}
+			if stderr != tt.line+plainErr {
+				t.Errorf("standard error is\n%s\nwant\n%s", stderr, tt.line+plainErr)
+			}
+		})
 	}
 }
 
-// TestScanRejectsUnknownGroupBy: severity, category and quantum were once
-// listed as accepted and ignored. Only file is implemented, and the other
-// values are rejected before anything is scanned.
+// TestScanRejectsUnknownGroupBy: a value that no release listed is rejected
+// before anything is scanned.
 func TestScanRejectsUnknownGroupBy(t *testing.T) {
-	for _, value := range []string{"severity", "category", "quantum", "line"} {
+	for _, value := range []string{"line", "severities"} {
 		t.Run(value, func(t *testing.T) {
 			resetScanFlags(t)
 			dir := t.TempDir()

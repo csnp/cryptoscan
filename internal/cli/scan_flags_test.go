@@ -206,9 +206,6 @@ func TestScanFlagsEachChangeTheOutput(t *testing.T) {
 		"include-skipped": {with: []string{"--include-skipped"}, setup: func(t *testing.T, dir, _ string) {
 			writeFixtureFile(t, filepath.Join(dir, "examples", "keys.py"), "key = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n")
 		}},
-		"include-reports": {with: []string{"--include-reports"}, setup: func(t *testing.T, dir, _ string) {
-			writeFixtureFile(t, filepath.Join(dir, "cipher.py"), streamHeaderDES)
-		}},
 		"baseline": {with: []string{"--baseline", "{scratch}/baseline.json"}, setup: func(t *testing.T, dir, scratch string) {
 			runScanWith(t, dir, "--stream=false", "--format", "json", "--output", filepath.Join(scratch, "baseline.json"))
 		}},
@@ -310,6 +307,112 @@ func TestScanRejectsUnknownGroupBy(t *testing.T) {
 			}
 			if stdout != "" {
 				t.Errorf("scan --group-by %s printed before failing:\n%s", value, stdout)
+			}
+		})
+	}
+}
+
+// TestScanReadsOptionValuesInAnyLetterCase: the check on these options accepts
+// a value in any letter case, so the scan must act on it in any letter case
+// too. --group-by FILE once passed the check and grouped nothing.
+func TestScanReadsOptionValuesInAnyLetterCase(t *testing.T) {
+	tests := []struct{ flag, value string }{
+		{"--format", "json"},
+		{"--min-severity", "high"},
+		{"--fail-on", "high"},
+		{"--group-by", "file"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.flag, func(t *testing.T) {
+			dir := flagFixture(t)
+			without := normalizeScanOutput(runScanWith(t, dir, "--stream=false"))
+			lower := normalizeScanOutput(runScanWith(t, dir, "--stream=false", tt.flag, tt.value))
+			if lower == without {
+				t.Fatalf("scan %s %s prints the same report as scan without it, so the comparison below would prove nothing", tt.flag, tt.value)
+			}
+			for _, value := range []string{strings.ToUpper(tt.value), strings.ToUpper(tt.value[:1]) + tt.value[1:]} {
+				got := normalizeScanOutput(runScanWith(t, dir, "--stream=false", tt.flag, value))
+				if got != lower {
+					t.Errorf("scan %s %s and scan %s %s print different reports:\n%s", tt.flag, value, tt.flag, tt.value, firstDifference(lower, got))
+				}
+			}
+		})
+	}
+}
+
+// cbomRunValues matches what a CBOM gets anew on every run: its serial number
+// and the time.
+var cbomRunValues = regexp.MustCompile(`"(serialNumber|timestamp)": *"[^"]*"`)
+
+// TestConfigFormatIsReadInAnyLetterCase: a format in a config file is accepted
+// in any letter case, so JSON has to choose the report that json chooses, in
+// each command that reads the key.
+func TestConfigFormatIsReadInAnyLetterCase(t *testing.T) {
+	commands := []struct {
+		name    string
+		formats []string
+		run     func(target string) (int, error)
+	}{
+		{"scan", formatNames, func(target string) (int, error) { return scanTarget(scanCmd, target) }},
+		{"gate", gateFormats, func(target string) (int, error) { return gateTarget(gateCmd, target) }},
+		{"pqc", pqcFormats, func(target string) (int, error) { return pqcTarget(pqcCmd, target) }},
+	}
+	for _, c := range commands {
+		for _, format := range c.formats {
+			if format == "text" {
+				continue // what every command prints without the key
+			}
+			t.Run(c.name+" "+format, func(t *testing.T) {
+				dir := flagFixture(t)
+				report := func(value string) string {
+					resetScanFlags(t)
+					resetGateFlags(t)
+					writeFixtureFile(t, filepath.Join(dir, ".cryptoscan.yaml"), "format: "+value+"\n")
+					var out scanOutcome
+					var err error
+					out.stdout = captureStdout(func() { out.code, err = c.run(dir) })
+					if err != nil {
+						out.err = err.Error()
+					}
+					out.stdout = cbomRunValues.ReplaceAllString(out.stdout, "")
+					return normalizeScanOutput(out)
+				}
+				lower := report(format)
+				if lower == report("text") {
+					t.Fatalf("%s prints the same report with format: %s as with format: text, so the comparison below would prove nothing", c.name, format)
+				}
+				for _, value := range []string{strings.ToUpper(format), strings.ToUpper(format[:1]) + format[1:]} {
+					if got := report(value); got != lower {
+						t.Errorf("%s prints another report with format: %s than with format: %s:\n%s", c.name, value, format, firstDifference(lower, got))
+					}
+				}
+			})
+		}
+	}
+}
+
+// TestScanContextHelpNamesTheFormatsItChanges: --context sets how many source
+// lines the text and JSON reports carry with a finding. The other formats
+// carry none, so the help names the two that the flag changes.
+func TestScanContextHelpNamesTheFormatsItChanges(t *testing.T) {
+	usage := scanCmd.Flags().Lookup("context").Usage
+	for _, format := range formatNames {
+		t.Run(format, func(t *testing.T) {
+			dir := flagFixture(t)
+			run := func(lines string) string {
+				out := runScanWith(t, dir, "--stream=false", "--format", format, "--context", lines)
+				out.stdout = cbomRunValues.ReplaceAllString(out.stdout, "")
+				return normalizeScanOutput(out)
+			}
+			none := run("0")
+			if again := run("0"); again != none {
+				t.Fatalf("two runs of scan --format %s --context 0 differ, so a difference with another value would prove nothing:\n%s", format, firstDifference(none, again))
+			}
+			changes := run("5") != none
+			// As a word of its own: "context" holds "text".
+			named := regexp.MustCompile(`(?i)\b` + format + `\b`).MatchString(usage)
+			if named != changes {
+				t.Errorf("--context changes the %s output: %t; its help names %s: %t\n\t%q", format, changes, format, named, usage)
 			}
 		})
 	}

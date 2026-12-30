@@ -101,17 +101,25 @@ func rerunWithoutConfig(c *scanner.ConfigReport, target string) string {
 }
 
 // noFindingsHeadline replaces "No cryptographic findings detected" when the
-// report is empty and the config file removed or skipped something, since the
-// scan did not establish that nothing was there.
-func noFindingsHeadline(c *scanner.ConfigReport) string {
-	var parts []string
-	if n := c.FindingsRemoved.Total; n > 0 {
-		parts = append(parts, "removed "+countOf(n, "finding", "findings"))
+// report is empty and a file could not be analyzed, or the config file removed
+// or skipped something, since the scan did not establish that nothing was
+// there.
+func noFindingsHeadline(results *scanner.Results) string {
+	var reasons []string
+	if len(results.UnanalyzedFiles) > 0 {
+		reasons = append(reasons, UnanalyzedCount(results.UnanalyzedFiles))
 	}
-	if skipped := skippedPathsText(c); skipped != "" {
-		parts = append(parts, "kept "+skipped+" out of the scan")
+	if c := results.Config; c.Any() {
+		var parts []string
+		if n := c.FindingsRemoved.Total; n > 0 {
+			parts = append(parts, "removed "+countOf(n, "finding", "findings"))
+		}
+		if skipped := skippedPathsText(c); skipped != "" {
+			parts = append(parts, "kept "+skipped+" out of the scan")
+		}
+		reasons = append(reasons, "the config file "+strings.Join(parts, " and "))
 	}
-	return "No findings reported: the config file " + strings.Join(parts, " and ")
+	return "No findings reported: " + strings.Join(reasons, ", and ")
 }
 
 func skippedPathsText(c *scanner.ConfigReport) string {

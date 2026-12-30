@@ -55,13 +55,15 @@ instead. Pass `--no-config` to ignore config files and use only command-line opt
 |-----|---------|--------|
 | `ignore.patterns` | `--ignore` | Pattern IDs; a trailing `*` matches a family, such as `RSA-*` |
 | `ignore.categories` | `--ignore-category` | Category names, such as `Certificate` or `Library Import` |
-| `ignore.files` | `--exclude` | File patterns |
+| `ignore.files` | `--exclude` | File patterns, in quotes when they start with `*` or `[`; a name that holds wildcard characters, such as `"[id].js"`, can be listed as it is |
 | `failOn` | `--fail-on` | info, low, medium, high, critical |
 | `minSeverity` | `--min-severity` | info, low, medium, high, critical |
 | `format` | `--format` | text, json, csv, sarif, cbom |
 | `baseline` | `--baseline` | Path to a baseline JSON file; a relative path is resolved from the config file's directory |
 
 A flag set on the command line to something other than its default takes precedence over the same key in the file. The three `ignore` lists are added to any `--ignore`, `--ignore-category` and `--exclude` values rather than replaced by them.
+
+`gate` prints text, json and sarif, and `pqc` prints text and json. If the file names another format from the table, they print text. On the command line, such a `--format` value stops them with an error. `cbom` prints a CBOM for every format in the table. A value that is not in the table stops the run with an error.
 
 When `--config` is not given, CryptoScan looks for `.cryptoscan.yaml`, `.cryptoscan.yml`, `cryptoscan.yaml` or `cryptoscan.yml` in the scan target's directory and then in each parent directory. For a Git URL it starts from the current directory.
 

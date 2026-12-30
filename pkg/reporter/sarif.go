@@ -343,9 +343,13 @@ func (r *SARIFReporter) Generate(results *scanner.Results) (string, error) {
 			if u.Line > 0 {
 				location.PhysicalLocation.Region = &sarifRegion{StartLine: u.Line}
 			}
+			subject := "File"
+			if u.IsDirectory() {
+				subject = "Directory"
+			}
 			notifications = append(notifications, sarifNotification{
 				Level:     "error",
-				Message:   sarifMessage{Text: "File could not be analyzed, so findings for it may be incomplete: " + u.Reason},
+				Message:   sarifMessage{Text: subject + " could not be analyzed, so findings for it may be incomplete: " + u.Reason},
 				Locations: []sarifLocation{location},
 			})
 		}

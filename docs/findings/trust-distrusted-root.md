@@ -102,7 +102,7 @@ It prints `served-N.pem: OK`, with the number of that certificate, when the chai
 
 For a trust store or CA bundle, `cryptoscan gate . --ignore-category "Certificate,Deprecated Hash,Asymmetric Encryption"` leaves out the bundle's other findings by category and keeps the trust finding: it exits 1 with the trust finding alone. Excluding the file's path hides this finding too.
 
-For a file that holds the certificate on purpose without trusting it, such as a list of distrusted certificates or a test fixture, record the file's match as reviewed. In the folder that holds the file, `cryptoscan scan FILE --format json --output reviewed.json` writes the record from that file alone, where `FILE` is the file's name. Run in the same folder, `cryptoscan gate . --baseline reviewed.json` then passes on that file and still fails on a rule-3 match in any other file. Run in a folder above it, the gate reports the file's findings again.
+For a file that holds the certificate on purpose without trusting it, such as a list of distrusted certificates or a test fixture, record the file's match as reviewed. In the folder that holds the file, `cryptoscan scan FILE --format json --output reviewed.json` writes the record from that file alone, where `FILE` is the file's name. Run in the same folder, `cryptoscan gate . --exclude reviewed.json --baseline reviewed.json` then passes on that file and still fails on a rule-3 match in any other file. The record quotes what it lists, and `--exclude` keeps it out of the scan. Run in a folder above it, the gate reports the file's findings again.
 
 ## Sources
 

@@ -49,6 +49,10 @@ func TestVerifyCommandPrintsTheMatchedLine(t *testing.T) {
 	if got := VerifyCommand(&types.Finding{File: "src/a.java", Line: 96}); got != "sed -n '96p' src/a.java" {
 		t.Errorf("Verify = %q, want the path unquoted when it needs no quoting", got)
 	}
+	// zsh reads a word that starts with "=" as the name of a command.
+	if got := VerifyCommand(&types.Finding{File: "=a.go", Line: 1}); got != "sed -n '1p' '=a.go'" {
+		t.Errorf("Verify = %q, want the path quoted", got)
+	}
 }
 
 // Dependency findings carry line 1 whatever the manifest says, so their

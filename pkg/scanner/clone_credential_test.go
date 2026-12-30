@@ -102,7 +102,7 @@ func cloneOnce(target string) error {
 // user name and password in CRYPTOSCAN_GIT_USERNAME and
 // CRYPTOSCAN_GIT_PASSWORD, so neither has to be written into the URL. The
 // clone's .git/config holds neither value, and no credential helper either.
-func TestURLCloneTakesItsCredentialFromTheEnvironment(t *testing.T) {
+func TestURLCloneCredentialFromEnvironment(t *testing.T) {
 	backend := credentialRepository(t)
 	isolateCloneGit(t)
 	var rec authRecorder
@@ -148,7 +148,7 @@ func TestURLCloneTakesItsCredentialFromTheEnvironment(t *testing.T) {
 // none. When the variable is set, no helper of the user's system or global
 // git configuration is run for the clone: none supplies a credential or is
 // asked to save this one.
-func TestURLCloneRunsTheUsersCredentialHelperUnlessTheEnvironmentGivesOne(t *testing.T) {
+func TestURLCloneRunsUsersCredentialHelper(t *testing.T) {
 	backend := credentialRepository(t)
 	isolateCloneGit(t)
 	var rec authRecorder
@@ -197,7 +197,7 @@ func TestURLCloneRunsTheUsersCredentialHelperUnlessTheEnvironmentGivesOne(t *tes
 // The password in CRYPTOSCAN_GIT_PASSWORD is offered to the host in the URL
 // alone. A host the URL's host redirects the clone to, here the same address
 // on another port, asks for a password and is not given it.
-func TestURLCloneOffersTheEnvironmentPasswordToNoOtherHost(t *testing.T) {
+func TestURLClonePasswordForNoOtherHost(t *testing.T) {
 	backend := credentialRepository(t)
 	isolateCloneGit(t)
 	var rec authRecorder
@@ -237,7 +237,7 @@ func TestURLCloneOffersTheEnvironmentPasswordToNoOtherHost(t *testing.T) {
 // digits, dots and dashes or an IPv6 address in brackets with no zone, with or
 // without a port number. For any other host there are none, as for an http
 // URL.
-func TestURLCloneSetsTheEnvironmentHelperOnlyForAHostNameOrIPv6Address(t *testing.T) {
+func TestURLCloneHelperOnlyForNameOrIPv6(t *testing.T) {
 	t.Setenv(EnvGitPassword, clonePassword)
 
 	for _, host := range []string{
@@ -291,7 +291,7 @@ func TestURLCloneSetsTheEnvironmentHelperOnlyForAHostNameOrIPv6Address(t *testin
 
 // Over an http URL the connection is not encrypted, and the password in
 // CRYPTOSCAN_GIT_PASSWORD is not sent.
-func TestURLCloneSendsTheEnvironmentPasswordOnlyOverHTTPS(t *testing.T) {
+func TestURLClonePasswordOnlyOverHTTPS(t *testing.T) {
 	backend := credentialRepository(t)
 	isolateCloneGit(t)
 	var rec authRecorder

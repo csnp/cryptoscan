@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/netip"
 	"net/url"
@@ -81,10 +82,18 @@ type Config struct {
 	// them separately does not change which findings are reported.
 	ConfigFile *ConfigFileRules
 
-	// ReportFile is the file the scan's report is written to, if any. A file
-	// already at that path, which the scan would otherwise read, is left out
-	// and listed as skipped, whatever it holds, since the report replaces it.
-	ReportFile string
+	// Stdout is the file that standard output goes to, as it was before the
+	// run printed anything, or nil when that is not a regular file. When the
+	// scan comes to this file, it reads what the file held then: the rest is
+	// what the run itself prints.
+	Stdout os.FileInfo
+
+	// OnFileRead is called for each file that the scan has read and searched,
+	// with the path that the scan opened and what the system said of the open
+	// file. The path alone does not tell which file that was: another program
+	// can put a new one there, and on macOS a path such as /dev/stdin gives a
+	// file under another device number.
+	OnFileRead func(path string, info os.FileInfo)
 
 	// DefaultExcludes are exclude patterns applied as default rules rather
 	// than as the user's own; the scan command passes DefaultExcludeGlobs.
@@ -99,12 +108,6 @@ type Config struct {
 	// .git directory of a URL scan's clone is not walked: the clone made it,
 	// and it is not part of the repository.
 	IncludeSkipped bool
-
-	// IncludeReports reads as source the files that start like a report
-	// CryptoScan wrote, which are otherwise left out and listed in
-	// Results.SkippedFiles. A source file whose first line is the stream
-	// header is one of them. The file ReportFile names is still left out.
-	IncludeReports bool
 }
 
 // Where a configuration file was found, as recorded in ConfigReport.Source.
@@ -346,17 +349,20 @@ type Results struct {
 	// and is not held here. It is not part of the JSON report.
 	ConfigWithheld []Finding `json:"-"`
 
-	// UnanalyzedFiles lists files whose analysis stopped on an internal
-	// error, and dependency manifests that could not be decoded. The rest of
-	// the scan still runs, but findings for these files may be incomplete, so
-	// the gap is reported rather than hidden.
+	// UnanalyzedFiles lists files and directories that could not be read, files
+	// whose analysis stopped on an internal error, and dependency manifests
+	// that could not be decoded. A target that is one file or a pipe is listed
+	// too when it was not searched because of what it holds, and one file when
+	// the scanner leaves it out for its name. The rest of the scan still runs,
+	// but findings for these files may be incomplete, so the gap is reported
+	// rather than hidden.
 	UnanalyzedFiles []UnanalyzedFile `json:"unanalyzedFiles"`
 
 	// SkippedFiles lists files left out of the scan because they look
-	// minified or generated, because they are dependency manifests the
-	// scanner has no reader for, or because they are reports CryptoScan
-	// wrote. Cryptography in them is not in the report, so they are named
-	// rather than dropped without a word.
+	// minified or generated, or because they are dependency manifests the
+	// scanner has no reader for, and the named pipes, sockets and devices in
+	// the scanned directory. Cryptography in them is not in the report, so
+	// they are named rather than dropped without a word.
 	SkippedFiles []SkippedFile `json:"skippedFiles"`
 
 	// SkippedDependencyDirs lists the node_modules directories the scan did
@@ -373,11 +379,19 @@ type Results struct {
 	// ScanRoot is the directory finding paths were walked from, or empty for
 	// a Git URL, whose finding paths are relative to the repository root. It
 	// is used to recompute the migration score and as the directory SARIF
-	// artifact URIs are relative to, and is not written to any report.
+	// artifact URIs are relative to, and is not written to any report. Only
+	// its last element can be: a CBOM names a target such as "." after it.
 	ScanRoot string `json:"-"`
+
+	// TargetIsFile says that the target was a single file, not a directory or
+	// a repository. A CBOM gives the two different types. It is not written
+	// to the JSON report.
+	TargetIsFile bool `json:"-"`
 }
 
-// UnanalyzedFile is a file the scanner could not analyze to the end.
+// UnanalyzedFile is a file the scanner could not analyze to the end, a
+// directory it could not list, or a target it did not search because of what
+// it holds.
 type UnanalyzedFile struct {
 	File string `json:"file"`
 	// Line is the 1-based line being analyzed when the error occurred, or 0
@@ -394,16 +408,16 @@ type UnanalyzedFile struct {
 const internalErrorReason = "internal error: "
 
 // IsInternalError reports whether the file's analysis stopped on an internal
-// error, which is a defect in the scanner, rather than on a dependency
-// manifest that could not be decoded.
+// error, which is a defect in the scanner, rather than on a failed read or on
+// what the file holds.
 func (u UnanalyzedFile) IsInternalError() bool {
 	return strings.HasPrefix(u.Reason, internalErrorReason)
 }
 
 // SkippedFile is a file the scanner did not search for cryptography because
-// its name or its line lengths mark it as minified or generated code, because
-// it is a dependency manifest the scanner has no reader for, or because it is
-// a report CryptoScan wrote.
+// its name or its line lengths mark it as minified or generated code, or
+// because it is a dependency manifest the scanner has no reader for. A named
+// pipe, a socket or a device in the scanned directory is one too.
 type SkippedFile struct {
 	File   string `json:"file"`
 	Reason string `json:"reason"`
@@ -444,19 +458,6 @@ const unreadManifestReason = "dependency manifest: the scanner does not read thi
 // minified or generated.
 func (sk SkippedFile) IsUnreadManifest() bool {
 	return sk.Reason == unreadManifestReason
-}
-
-// IsCryptoScanReport reports whether the file was skipped because it is a
-// report CryptoScan wrote, or the file the scan's own report replaces.
-func (sk SkippedFile) IsCryptoScanReport() bool {
-	return strings.HasPrefix(sk.Reason, reportReasonPrefix)
-}
-
-// IsRecognizedReport reports whether the file was skipped because it starts
-// like a report CryptoScan wrote, which Config.IncludeReports reads as source,
-// rather than because it is the file the scan's own report replaces.
-func (sk SkippedFile) IsRecognizedReport() bool {
-	return sk.IsCryptoScanReport() && sk.Reason != reportFileReason
 }
 
 // MetadataScanRoot is the Results.Metadata entry holding the directory the
@@ -544,13 +545,10 @@ type Scanner struct {
 	// --include-narrative would add, after deduplication.
 	narrativeWithheld []Finding
 
-	// unanalyzed holds files whose analysis stopped on an internal error.
+	// unanalyzed and skipped hold what Results.UnanalyzedFiles and
+	// Results.SkippedFiles list.
 	unanalyzed []UnanalyzedFile
-
-	// skipped holds files left out because they look minified or generated,
-	// are dependency manifests the scanner does not read, or are reports
-	// CryptoScan wrote.
-	skipped []SkippedFile
+	skipped    []SkippedFile
 
 	// dependencyDirs holds the node_modules directories the walk did not
 	// enter, relative to the scan root.
@@ -559,8 +557,13 @@ type Scanner struct {
 	// skippedDirs holds the directories a default rule kept out of the walk.
 	skippedDirs []skippedDir
 
-	// reportFile is the file at Config.ReportFile when the scan began, or nil.
-	reportFile os.FileInfo
+	// rootInfo is the scanned directory as it was when the scan began.
+	rootInfo os.FileInfo
+
+	// unnamed is set when the target is a pipe, or a file that is open already,
+	// such as /dev/stdin. Its name says nothing about what it holds, so no rule
+	// on names applies to it.
+	unnamed bool
 
 	// configWithheld holds, per configuration-file setting, the matches that
 	// setting kept out of a report that would otherwise have contained them.
@@ -597,7 +600,7 @@ func (s *Scanner) Scan() (*Results, error) {
 
 	// Handle Git URL - clone to temp directory
 	cloneRoot := ""
-	if isGitURL(target) {
+	if IsGitURL(target) {
 		clonePath, err := s.cloneRepository(target)
 		if err != nil {
 			return nil, fmt.Errorf("failed to clone repository: %w", err)
@@ -615,20 +618,30 @@ func (s *Scanner) Scan() (*Results, error) {
 		return nil, fmt.Errorf("cannot access target: %w", err)
 	}
 
-	if s.config.ReportFile != "" {
-		if reportInfo, err := os.Stat(s.config.ReportFile); err == nil {
-			s.reportFile = reportInfo
-		}
-	}
-
 	if info.IsDir() {
-		s.root = target
+		s.root, s.rootInfo = target, info
+		// Windows reads what tells a directory from another when the two are
+		// first compared, so compare this one while it is there.
+		os.SameFile(info, info)
 		err = s.scanDirectory(target)
 	} else {
-		// Check if single file should be scanned (apply same filters as directory scan)
+		// A single file goes through the same filters as a file in a scanned
+		// directory.
 		s.root = filepath.Dir(target)
-		if s.shouldScanFile(filepath.Dir(target), target) {
+		s.unnamed = !info.Mode().IsRegular() || isDescriptor(target)
+		name := filepath.Base(target)
+		switch {
+		case s.unnamed || s.shouldScanFile(s.root, target):
 			err = s.scanFile(target)
+		case !s.included(name) || s.excluded(name, false):
+			// A pattern on the command line leaves the file out.
+		case s.ignoredByConfigFile(name, false):
+			// One in the config file does, and the report says so, also when a
+			// rule of the scanner's own would have left the file out.
+			s.configSkipped.Files = 1
+		default:
+			// Only a rule of the scanner's own does, and nothing was scanned.
+			s.notAnalyzed(UnanalyzedFile{File: target, Reason: s.nameReason(target)})
 		}
 	}
 
@@ -741,10 +754,11 @@ func (s *Scanner) Scan() (*Results, error) {
 
 	// Build results
 	results := &Results{
-		Tool:            ToolInfo{Name: toolName, Version: version.Get()},
+		Tool:            ToolInfo{Name: "CryptoScan", Version: version.Get()},
 		Findings:        s.findings,
 		MigrationScore:  migrationScore,
 		ScanRoot:        root,
+		TargetIsFile:    !info.IsDir(),
 		FilesScanned:    s.stats.filesScanned,
 		LinesScanned:    s.stats.linesScanned,
 		BytesScanned:    s.stats.bytesScanned,
@@ -965,6 +979,7 @@ func (s *Scanner) scanDirectory(root string) error {
 	var filesToScan []string
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
+			s.recordUnread(path, unreadDirReason, err)
 			return nil
 		}
 		if d.IsDir() {
@@ -978,7 +993,9 @@ func (s *Scanner) scanDirectory(root string) error {
 			}
 			return nil
 		}
-		if s.shouldScanFile(root, path) {
+		// The rules come first, so that an entry they leave out is not listed
+		// as one that is no file.
+		if s.shouldScanFile(root, path) && s.isFile(path, d.Type()) {
 			filesToScan = append(filesToScan, path)
 		}
 		return nil
@@ -1030,13 +1047,17 @@ func depth(root, path string) int {
 
 // relPath returns path relative to the scan root, slash-separated and with a
 // leading slash, so that a segment rule such as "/docs/" also matches a
-// directory at the top of the target. The scan root itself is "/".
+// directory at the top of the target. The scan root itself is "/", and so is a
+// target whose name says nothing about what it holds.
 //
 // Every built-in path rule tests this form, never the absolute path. A
 // directory above the scan root is not part of what the user asked to scan,
 // and its name must not change the result: tested against the absolute path,
 // a checkout under ~/work/docs/ scanned zero files and exited 0.
 func (s *Scanner) relPath(path string) string {
+	if s.unnamed {
+		return "/"
+	}
 	rel, err := filepath.Rel(s.root, path)
 	if err != nil {
 		rel = filepath.Base(path)
@@ -1254,20 +1275,20 @@ func (s *Scanner) excluded(rel string, isDir bool) bool {
 	return false
 }
 
-// defaultExcluded reports whether a DefaultExcludes pattern matches the file
-// at rel, a path relative to the scan root. With IncludeSkipped, the patterns
-// that name a directory and everything in it are not applied, since the
-// directories they name are walked.
-func (s *Scanner) defaultExcluded(rel string) bool {
+// defaultPattern returns the DefaultExcludes pattern that matches the file at
+// rel, a path relative to the scan root, or "" when none does. With
+// IncludeSkipped, the patterns that name a directory and everything in it are
+// not applied, since the directories they name are walked.
+func (s *Scanner) defaultPattern(rel string) string {
 	for _, pattern := range s.config.DefaultExcludes {
 		if _, namesDir := dirPattern(pattern); namesDir && s.config.IncludeSkipped {
 			continue
 		}
 		if matchesExclude(pattern, rel, false) {
-			return true
+			return pattern
 		}
 	}
-	return false
+	return ""
 }
 
 // ignoredByConfigFile reports whether a pattern in the config file's
@@ -1297,6 +1318,9 @@ func (s *Scanner) ignoredByConfigFile(rel string, isDir bool) bool {
 //   - Any other pattern is matched against the path from the scan root, and a
 //     directory it matches is excluded with everything inside it
 //     ("src/*.pb.go", "src/generated").
+//   - A pattern that starts with "./" is matched against the path from the
+//     scan root whatever else it holds, so "./setup.py" and "./vendor/*" name
+//     what is in the scan root itself.
 //
 // The scan root itself is never excluded, so a directory can still be scanned
 // by passing it as the target. Each "/"-separated segment is matched with
@@ -1307,6 +1331,7 @@ func matchesExclude(pattern, rel string, isDir bool) bool {
 		return false
 	}
 
+	fromRoot := strings.HasPrefix(pattern, "./")
 	pattern, dirOnly := dirPattern(pattern)
 	if pattern == "" {
 		return false
@@ -1320,26 +1345,31 @@ func matchesExclude(pattern, rel string, isDir bool) bool {
 		n--
 	}
 
-	if !strings.Contains(pattern, "/") {
-		for _, part := range parts[:n] {
-			if matched, _ := path.Match(pattern, part); matched {
-				return true
-			}
-		}
-		return false
-	}
+	byPath := fromRoot || strings.Contains(pattern, "/")
 	for i := 1; i <= n; i++ {
-		if matched, _ := path.Match(pattern, strings.Join(parts[:i], "/")); matched {
+		name := parts[i-1]
+		if byPath {
+			name = strings.Join(parts[:i], "/")
+		}
+		// A name can hold characters that path.Match reads as a wildcard, as
+		// "[id].js" does, so a pattern that is the name itself matches it too.
+		if matched, _ := path.Match(pattern, name); matched || pattern == name {
 			return true
 		}
 	}
 	return false
 }
 
-func (s *Scanner) shouldScanFile(root, path string) bool {
-	name := filepath.Base(path)
-	nameLower := strings.ToLower(name)
+// unscannedKind names the kind of file that the scanner leaves out by the name
+// of the file at path, or returns "" for a file of no such kind.
+func (s *Scanner) unscannedKind(path string) string {
+	nameLower := strings.ToLower(filepath.Base(path))
 	ext := filepath.Ext(path)
+
+	// Skip source map files (generated, not real source; e.g., foo.js.map)
+	if ext == ".map" || strings.HasSuffix(nameLower, ".js.map") || strings.HasSuffix(nameLower, ".css.map") {
+		return sourceMapKind
+	}
 
 	// Skip binary files by extension
 	binaryExts := map[string]bool{
@@ -1353,16 +1383,9 @@ func (s *Scanner) shouldScanFile(root, path string) bool {
 		// Office formats (ZIP archives containing XML - scanning raw causes false positives)
 		".xlsx": true, ".xls": true, ".docx": true, ".doc": true,
 		".pptx": true, ".ppt": true, ".odt": true, ".ods": true, ".odp": true,
-		// Source maps (generated, not real source)
-		".map": true,
 	}
 	if binaryExts[ext] {
-		return false
-	}
-
-	// Skip source map files (e.g., foo.js.map, foo.css.map)
-	if strings.HasSuffix(nameLower, ".js.map") || strings.HasSuffix(nameLower, ".css.map") {
-		return false
+		return binaryKind
 	}
 
 	// Skip lock files (contain package metadata with algorithm names, not actionable)
@@ -1373,13 +1396,13 @@ func (s *Scanner) shouldScanFile(root, path string) bool {
 		"packages.lock.json": true, "paket.lock": true,
 	}
 	if lockFiles[nameLower] {
-		return false
+		return "lock file"
 	}
 
 	// Skip backup and disabled test files
 	if strings.HasSuffix(nameLower, ".bak") || strings.HasSuffix(nameLower, ".disabled") ||
 		strings.HasSuffix(nameLower, ".orig") || strings.HasSuffix(nameLower, ".old") {
-		return false
+		return "backup or disabled copy"
 	}
 
 	// Skip package metadata files (contain descriptions mentioning algorithms)
@@ -1387,49 +1410,57 @@ func (s *Scanner) shouldScanFile(root, path string) bool {
 		"pkg-info": true, "metadata": true,
 	}
 	if metadataFiles[nameLower] {
-		return false
+		return "package metadata"
 	}
-
-	// Skip compiled binaries without extensions (ELF, Mach-O, PE)
-	if ext == "" && isBinaryFile(path) {
-		return false
-	}
-
-	// Also check files that may be binaries with odd extensions
-	if isBinaryFile(path) {
-		return false
-	}
-
-	// Get file context
-	ctx := s.analyzeFile(path)
 
 	// Skip documentation if not explicitly included
-	if !s.config.IncludeDocs && ctx.FileType == analyzer.FileTypeDocumentation {
-		return false
+	if !s.config.IncludeDocs && s.analyzeFile(path).FileType == analyzer.FileTypeDocumentation {
+		return "documentation or text"
 	}
+	return ""
+}
 
-	// Check include patterns
-	if len(s.config.IncludeGlobs) > 0 {
-		included := false
-		for _, pattern := range s.config.IncludeGlobs {
-			if matched, _ := filepath.Match(pattern, name); matched {
-				included = true
-				break
-			}
+// included reports whether an include pattern matches name, a file's name, or
+// there is no such pattern. As in matchesExclude, a pattern can be the name
+// itself.
+func (s *Scanner) included(name string) bool {
+	for _, pattern := range s.config.IncludeGlobs {
+		if matched, _ := filepath.Match(pattern, name); matched || pattern == name {
+			return true
 		}
-		if !included {
-			return false
-		}
+	}
+	return len(s.config.IncludeGlobs) == 0
+}
+
+// nameReason is the Reason of a target that shouldScanFile left out, and that
+// no pattern of the user's leaves out.
+func (s *Scanner) nameReason(target string) string {
+	name := filepath.Base(target)
+	if kind := s.unscannedKind(target); kind != "" {
+		return kindReason + kind
+	}
+	if reason := minifiedNameReason(name); reason != "" {
+		return reason
+	}
+	return kindReason + "the name matches " + s.defaultPattern(name)
+}
+
+func (s *Scanner) shouldScanFile(root, path string) bool {
+	name := filepath.Base(path)
+	if s.unscannedKind(path) != "" || !s.included(name) {
+		return false
 	}
 
 	// Skip minified files (contain bundled code with coincidental matches).
-	// They can still hold cryptography, so each one is listed as skipped.
-	// Checked after the documentation and include rules, so that a file is
-	// listed only if it would otherwise have been scanned, and before the
-	// exclude patterns, where DefaultExcludeGlobs matches *.min.js and
-	// *.min.css as well.
-	if suffix := minifiedNameSuffix(nameLower); suffix != "" {
-		s.skip(path, "minified: the file name ends in "+suffix)
+	// They can still hold cryptography, so each one is listed as skipped,
+	// except a target, which Scan lists as not analyzed. Checked after the
+	// documentation and include rules, so that a file is listed only if it
+	// would otherwise have been scanned, and before the exclude patterns,
+	// where DefaultExcludeGlobs matches *.min.js and *.min.css as well.
+	if reason := minifiedNameReason(name); reason != "" {
+		if !s.isTarget(path) {
+			s.skip(path, reason)
+		}
 		return false
 	}
 
@@ -1438,12 +1469,11 @@ func (s *Scanner) shouldScanFile(root, path string) bool {
 	if err != nil {
 		rel = name
 	}
-	if s.excluded(rel, false) || s.defaultExcluded(rel) {
+	if s.excluded(rel, false) || s.defaultPattern(rel) != "" {
 		return false
 	}
 
-	// Checked last, so that a file is counted only if it would otherwise have
-	// been scanned.
+	// Checked last, so that a file another rule leaves out is not counted.
 	if s.ignoredByConfigFile(rel, false) {
 		s.mu.Lock()
 		s.configSkipped.Files++
@@ -1461,52 +1491,61 @@ func (s *Scanner) scanFile(path string) error {
 	currentLine := 0
 	defer func() {
 		if r := recover(); r != nil {
-			s.mu.Lock()
-			s.unanalyzed = append(s.unanalyzed, UnanalyzedFile{
-				File:   path,
-				Line:   currentLine,
-				Reason: internalErrorReason + fmt.Sprint(r),
-			})
-			s.mu.Unlock()
+			s.notAnalyzed(UnanalyzedFile{File: path, Line: currentLine, Reason: internalErrorReason + fmt.Sprint(r)})
 		}
 	}()
 
 	file, err := os.Open(path)
 	if err != nil {
+		s.recordUnread(path, unreadReason, err)
 		return nil
 	}
 	defer file.Close()
 
-	// Get file size for stats
 	fileInfo, err := file.Stat()
 	if err != nil {
+		s.recordUnread(path, unreadReason, err)
 		return nil
 	}
-	fileSize := fileInfo.Size()
 
-	// A report CryptoScan wrote is not source, and it is not read as a
-	// dependency manifest either. With IncludeReports, a file that starts
-	// like one is read as any other file is.
-	if s.reportFile != nil && os.SameFile(s.reportFile, fileInfo) {
-		s.skip(path, reportFileReason)
-		return nil
-	}
-	if !s.config.IncludeReports {
-		if format := reportFormat(file); format != "" {
-			s.skip(path, reportReasonPrefix+format)
+	// On macOS a path such as /dev/stdin gives the file that is open already,
+	// with its reading position, which an earlier command may have moved.
+	if fileInfo.Mode().IsRegular() {
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			s.recordUnread(path, unreadReason, err)
 			return nil
 		}
+	}
+
+	// The file that standard output goes to holds what this run prints by now.
+	// The scan reads what it held before that.
+	var content io.Reader = file
+	if s.config.Stdout != nil && os.SameFile(s.config.Stdout, fileInfo) {
+		content = io.LimitReader(file, s.config.Stdout.Size())
+	}
+
+	// The file is opened once and read in one pass, since a pipe gives what it
+	// holds only once. This check looks at the start of the file without taking
+	// it from the scan, and counter keeps a read error for the scan.
+	counter := &byteCounter{r: content}
+	source := bufio.NewReader(counter)
+	head, _ := source.Peek(magicSize)
+	if hasBinaryMagic(head) {
+		if s.isTarget(path) {
+			s.notAnalyzed(UnanalyzedFile{File: path, Reason: programReason})
+		}
+		return nil
 	}
 
 	// Analyze file context
 	fileCtx := s.analyzeFile(path)
 
-	// countScanned is called once the file is known to be searched, so a file
-	// listed as skipped is not also counted as scanned.
+	// countScanned is called once the file has been read and is known to be
+	// searched, so a file listed as skipped is not also counted as scanned.
 	countScanned := func() {
 		s.mu.Lock()
 		s.stats.filesScanned++
-		s.stats.bytesScanned += fileSize
+		s.stats.bytesScanned += counter.n
 		s.stats.languageStats[string(fileCtx.Language)]++
 		s.mu.Unlock()
 
@@ -1514,28 +1553,33 @@ func (s *Scanner) scanFile(path string) error {
 		if s.config.OnFileScanned != nil {
 			s.config.OnFileScanned(path)
 		}
+		if s.config.OnFileRead != nil {
+			s.config.OnFileRead(path, fileInfo)
+		}
 	}
 
 	// Check if this is a dependency file
 	if fileCtx.FileType == analyzer.FileTypeDependency {
-		s.scanDependencyFile(path, countScanned)
+		s.scanDependencyFile(path, source, countScanned)
 		return nil
 	}
 
 	// Read all lines first for context extraction
-	allLines, err := s.readFileLines(path)
+	allLines, err := readLines(source)
 	if err != nil {
 		// A line too long for the reader marks a minified or generated file
 		// as surely as the line lengths below do, and is reported the same way.
 		if errors.Is(err, bufio.ErrTooLong) {
-			s.skip(path, "minified or generated: a line is 1 MB or longer")
+			s.leaveOut(path, "minified or generated: a line is 1 MB or longer")
+		} else {
+			s.recordUnread(path, unreadReason, err)
 		}
 		return nil
 	}
 
 	// Skip minified files (detected by average line length)
 	if isMinifiedFile(allLines) {
-		s.skip(path, fmt.Sprintf("minified or generated: its lines average %d bytes", averageLineLength(allLines)))
+		s.leaveOut(path, fmt.Sprintf("minified or generated: its lines average %d bytes", averageLineLength(allLines)))
 		return nil
 	}
 
@@ -1663,16 +1707,29 @@ func (s *Scanner) scanFile(path string) error {
 	return nil
 }
 
-// readFileLines reads all lines from a file
-func (s *Scanner) readFileLines(path string) ([]string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer file.Close()
+// byteCounter counts the bytes read through it, since the size of a pipe is
+// not known until it has been read, and keeps the first error, the end of the
+// input included. A terminal read again after its end would wait for more.
+type byteCounter struct {
+	r   io.Reader
+	n   int64
+	err error
+}
 
+func (c *byteCounter) Read(p []byte) (int, error) {
+	if c.err != nil {
+		return 0, c.err
+	}
+	n, err := c.r.Read(p)
+	c.n += int64(n)
+	c.err = err
+	return n, err
+}
+
+// readLines reads all lines of r
+func readLines(r io.Reader) ([]string, error) {
 	var lines []string
-	scanner := bufio.NewScanner(file)
+	scanner := bufio.NewScanner(r)
 	const maxScanTokenSize = 1024 * 1024 // 1MB
 	buf := make([]byte, maxScanTokenSize)
 	scanner.Buffer(buf, maxScanTokenSize)
@@ -1877,29 +1934,29 @@ func (s *Scanner) extractSourceContext(allLines []string, lineNum int, contextLi
 }
 
 // scanDependencyFile reports the crypto libraries a dependency manifest lists,
-// calling countScanned once the manifest has been read and decoded. A
-// manifest the scanner has no reader for, such as build.gradle, is listed as
-// skipped, and one that cannot be decoded is listed as not analyzed, with the
-// line where decoding stopped, rather than counted as a scanned file with
-// nothing in it. One that cannot be read is left out of the counts without a
-// notice, as an unreadable source file is.
-func (s *Scanner) scanDependencyFile(path string, countScanned func()) {
+// calling countScanned once the manifest has been read from source and
+// decoded. A manifest the scanner has no reader for, such as build.gradle, is
+// left out. One that cannot be read or decoded is listed as not analyzed, with
+// the line where decoding stopped, rather than counted as a scanned file with
+// nothing in it.
+func (s *Scanner) scanDependencyFile(path string, source io.Reader, countScanned func()) {
 	if !analyzer.ReadsManifest(path) {
-		s.skip(path, unreadManifestReason)
+		s.leaveOut(path, unreadManifestReason)
 		return
 	}
-	deps, err := analyzer.ScanDependencies(path)
+	data, err := io.ReadAll(source)
 	if err != nil {
+		s.recordUnread(path, unreadReason, err)
+		return
+	}
+	deps, err := analyzer.ScanManifest(path, data)
+	if err != nil {
+		u := UnanalyzedFile{File: path, Reason: err.Error()}
 		var manifestErr *analyzer.ManifestError
 		if errors.As(err, &manifestErr) {
-			s.mu.Lock()
-			s.unanalyzed = append(s.unanalyzed, UnanalyzedFile{
-				File:   path,
-				Line:   manifestErr.Line,
-				Reason: manifestErr.Reason,
-			})
-			s.mu.Unlock()
+			u.Line, u.Reason = manifestErr.Line, manifestErr.Reason
 		}
+		s.notAnalyzed(u)
 		return
 	}
 	countScanned()
@@ -2248,7 +2305,9 @@ func (s *Scanner) generateInsights() []Insight {
 	return insights
 }
 
-func isGitURL(s string) bool {
+// IsGitURL reports whether s, given as a scan target, is the URL of a Git
+// repository, which the scanner clones, rather than a local path.
+func IsGitURL(s string) bool {
 	return strings.HasPrefix(s, "http://") ||
 		strings.HasPrefix(s, "https://") ||
 		strings.HasPrefix(s, "git@")
@@ -2316,21 +2375,21 @@ func betterRepresentative(a, b Finding) bool {
 	return a.Priority() > b.Priority()
 }
 
-// skip records a file left out of the scan because it looks minified or
-// generated, because it is a dependency manifest the scanner has no reader
-// for, or because it is a report CryptoScan wrote, with the reason given.
+// skip records an entry left out of the scan, with the reason given: a file
+// that looks minified or generated, a dependency manifest the scanner has no
+// reader for, or a named pipe, socket or device.
 func (s *Scanner) skip(path, reason string) {
 	s.mu.Lock()
 	s.skipped = append(s.skipped, SkippedFile{File: path, Reason: reason})
 	s.mu.Unlock()
 }
 
-// minifiedNameSuffix returns the suffix that marks nameLower, a lowercased
-// file name, as minified, or "" when it has none.
-func minifiedNameSuffix(nameLower string) string {
+// minifiedNameReason returns the Reason of a file whose name marks it as
+// minified, or "" for any other name.
+func minifiedNameReason(name string) string {
 	for _, suffix := range []string{".min.js", ".min.css", "-min.js", "-min.css"} {
-		if strings.HasSuffix(nameLower, suffix) {
-			return suffix
+		if strings.HasSuffix(strings.ToLower(name), suffix) {
+			return minifiedReason + ": the file name ends in " + suffix
 		}
 	}
 	return ""
@@ -2380,18 +2439,13 @@ func isMinifiedFile(lines []string) bool {
 	return false
 }
 
-// isBinaryFile checks if a file is a compiled binary by reading magic bytes
-func isBinaryFile(path string) bool {
-	f, err := os.Open(path)
-	if err != nil {
-		return false
-	}
-	defer f.Close()
+// magicSize is how much of a file hasBinaryMagic looks at.
+const magicSize = 4
 
-	// Read first 4 bytes for magic number detection
-	magic := make([]byte, 4)
-	n, err := f.Read(magic)
-	if err != nil || n < 4 {
+// hasBinaryMagic reports whether a file that starts with magic is a compiled
+// binary (ELF, Mach-O or PE).
+func hasBinaryMagic(magic []byte) bool {
+	if len(magic) < magicSize {
 		return false
 	}
 

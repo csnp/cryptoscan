@@ -38,8 +38,8 @@ printf 'Cipher cipher = Cipher.getInstance("RC4");\n'  > $d/g.java
 ```
 
 - [ ] At least 7 findings (one per file). Zero for any file is a release blocker.
-- [ ] Scan the repo's own `crypto-samples/` tree: the deliberately vulnerable
-      samples are reported, including the DES, 3DES, RC4 and MD5 cases.
+- [ ] Scan the repo's own `crypto-samples/` tree: the DES, 3DES and MD5 calls
+      in `crypto_samples.go` are reported.
 
 ## 3. Detection: mentions in text are withheld, visibly and recoverably
 
@@ -96,6 +96,27 @@ done
       non-zero exit code, rather than silently falling back to text.
 - [ ] Exit codes match what `--fail-on` documents.
 
+A file that is already at the `--output` path is scanned like any other file,
+and the report then replaces it:
+
+```bash
+o=$(mktemp -d)
+printf 'import hashlib\nhashlib.md5(b"a")\n' > $o/app.py
+/tmp/cryptoscan scan $o --format json --output $o/findings.json; echo "exit $?"
+printf 'import hashlib\nhashlib.sha1(b"a")\n' > $o/findings.json
+/tmp/cryptoscan scan $o --format json --output $o/findings.json; echo "exit $?"
+```
+
+- [ ] The first run says nothing about `findings.json`. The second says once, on
+      stderr, that the file already existed, that it was scanned like any other
+      file, and that this run's report has replaced it.
+- [ ] After the second run `findings.json` holds that run's report, which lists
+      the SHA-1 call with `findings.json` as its file.
+- [ ] Each way that the note names, followed as printed, ends without the note
+      and with the first run's findings.
+- [ ] The same with `cbom $o --output $o/findings.json` in place of both scans:
+      the SHA-1 call is in the CBOM, located in `findings.json`.
+
 ## 8. Findings read well
 
 For each finding in a real scan, check all five:
@@ -112,6 +133,42 @@ For each finding in a real scan, check all five:
 - [ ] `.env` and credential files are gitignored and excluded.
 - [ ] `npx hackmyagent secure --ci` reports no CRITICAL or HIGH findings, or
       each one is a documented and verified false positive.
+
+## 10. Release archives, checksums and the Homebrew formula
+
+This writes the same set of files as the release job, built with the Go on
+this machine, and publishes nothing: `--snapshot` skips the publish and
+announce steps. It needs GoReleaser 2 and Ruby.
+
+```bash
+goreleaser release --snapshot --clean
+(cd dist && shasum -a 256 -c checksums.txt)
+ruby -c dist/homebrew/Formula/cryptoscan.rb
+sed -n -e 's|^ *url ".*/\(.*\)"$|\1|p' -e 's|^ *sha256 "\(.*\)"$|\1|p' dist/homebrew/Formula/cryptoscan.rb |
+  paste - - | while read -r name sum; do grep -F -x "$sum  $name" dist/checksums.txt; done
+```
+
+- [ ] `dist/` holds six archives: tar.gz for Linux and macOS and zip for
+      Windows, each for amd64 and arm64.
+- [ ] `checksums.txt` names those six and the four deb and rpm packages, and
+      `shasum` prints `OK` for each of the ten.
+- [ ] `ruby -c` prints `Syntax OK`.
+- [ ] The last command prints four lines, one for each macOS and Linux
+      archive. The checksum the formula pins is then the one in
+      `checksums.txt`.
+
+Unpack the archive for this machine and run it with no Go on `PATH`. The
+example names the archive for a Mac with Apple silicon.
+
+```bash
+a=$(mktemp -d)
+tar -xzf dist/cryptoscan_*_darwin_arm64.tar.gz -C $a
+env PATH=/usr/bin:/bin $a/cryptoscan version
+env PATH=/usr/bin:/bin $a/cryptoscan scan crypto-samples
+```
+
+- [ ] The version is the one in the archive's name.
+- [ ] The scan reports findings and exits 1, because some are CRITICAL.
 
 ## Result
 

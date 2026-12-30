@@ -90,12 +90,6 @@ func NothingScanned(target string) string {
 // SkippedDirectoriesSummary counts.
 const IncludeSkippedHint = "Scan them with --include-skipped."
 
-// IncludeReportsHint names the flag that scans the files left out because
-// they start like a CryptoScan report. The text report and the notice the
-// scan command prints for the other formats add it to the list of files not
-// scanned when one of them is such a file.
-const IncludeReportsHint = "Pass --include-reports to scan as source the files listed as CryptoScan reports because of how they start."
-
 // SkippedDirectoriesSummary says how many files the directories the default
 // rules left out hold, and which rules those were, as in "3 files in 2
 // directories were not scanned (default rules: examples, node_modules)." The
@@ -181,41 +175,7 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 			results.Summary.NarrativeSuppressed, results.ScanTarget)))
 	}
 
-	// A file the scanner could not analyze is a gap in coverage. Say so, so
-	// that a short report is not read as a clean one.
-	if len(results.UnanalyzedFiles) > 0 {
-		b.WriteString(r.color(colorYellow, fmt.Sprintf(
-			"\n  %d file(s) could not be analyzed, so findings for them may be incomplete:\n",
-			len(results.UnanalyzedFiles))))
-		internal := false
-		for _, u := range results.UnanalyzedFiles {
-			location := u.File
-			if u.Line > 0 {
-				location = fmt.Sprintf("%s:%d", u.File, u.Line)
-			}
-			b.WriteString(fmt.Sprintf("    %s  %s\n", location, u.Reason))
-			internal = internal || u.IsInternalError()
-		}
-		// An internal error is a scanner defect, worth reporting. For a
-		// manifest that could not be decoded, the line and reason point at
-		// the part of the file to check.
-		if internal {
-			b.WriteString("  Report this at https://github.com/csnp/cryptoscan/issues with the line shown.\n")
-		}
-	}
-	// A file left out as minified or generated is a gap in coverage too: its
-	// lines were not searched, so a count of 0 lines must not read as a clean
-	// file.
-	if len(results.SkippedFiles) > 0 {
-		r.writeSkippedFiles(&b, results.SkippedFiles)
-	}
-	if len(results.SkippedDependencyDirs) > 0 {
-		r.writeSkippedDependencyDirs(&b, results.SkippedDependencyDirs)
-	}
-	if results.Skipped.Files > 0 {
-		b.WriteString(r.color(colorYellow, "\n  "+SkippedDirectoriesSummary(results.Skipped)+"\n"))
-		b.WriteString("  " + IncludeSkippedHint + "\n")
-	}
+	b.WriteString(r.leftOut(results))
 	if results.Config != nil {
 		r.writeConfigSummary(&b, results)
 	}
@@ -291,8 +251,8 @@ func (r *TextReporter) Generate(results *scanner.Results) (string, error) {
 		switch {
 		case results.FilesScanned == 0:
 			b.WriteString(r.color(colorYellow, "  "+NothingScanned(results.ScanTarget)+"\n"))
-		case results.Config.Any():
-			b.WriteString(r.color(colorYellow, "  ! "+noFindingsHeadline(results.Config)+"\n"))
+		case len(results.UnanalyzedFiles) > 0 || results.Config.Any():
+			b.WriteString(r.color(colorYellow, "  ! "+noFindingsHeadline(results)+"\n"))
 		default:
 			b.WriteString(r.color(colorGreen, "  ✓ No cryptographic findings detected\n"))
 		}
@@ -610,11 +570,11 @@ func (r *TextReporter) generateGroupedByFile(results *scanner.Results, b *string
 const maxSkippedListed = 10
 
 // writeSkippedFiles names the files the scan left out as minified or
-// generated, as dependency manifests it has no reader for, or as reports
-// CryptoScan wrote, and why.
+// generated, as dependency manifests it has no reader for, or as named pipes,
+// sockets or devices, and why.
 func (r *TextReporter) writeSkippedFiles(b *strings.Builder, files []scanner.SkippedFile) {
-	b.WriteString(r.color(colorYellow, fmt.Sprintf(
-		"\n  %d file(s) were not scanned, so cryptography in them is not in this report:\n",
+	b.WriteString("\n" + r.color(colorYellow, fmt.Sprintf(
+		"  %d file(s) were not scanned, so cryptography in them is not in this report:\n",
 		len(files))))
 	for i, sk := range files {
 		if i == maxSkippedListed {
@@ -623,29 +583,20 @@ func (r *TextReporter) writeSkippedFiles(b *strings.Builder, files []scanner.Ski
 		}
 		fmt.Fprintf(b, "    %s  %s\n", sk.File, sk.Reason)
 	}
-	minified, manifests, reports, recognized := false, false, false, false
+	minified, manifests := false, false
 	for _, sk := range files {
 		switch {
 		case sk.IsUnreadManifest():
 			manifests = true
-		case sk.IsCryptoScanReport():
-			reports = true
-			recognized = recognized || sk.IsRecognizedReport()
-		default:
+		case sk.IsMinified():
 			minified = true
 		}
 	}
 	if minified {
-		b.WriteString("  Scan the source these files were built from, or search them for algorithm names.\n")
+		b.WriteString("  " + builtFilesStep + "\n")
 	}
 	if manifests {
-		b.WriteString("  Check the dependency manifests for cryptography libraries by hand.\n")
-	}
-	if reports {
-		b.WriteString("  To leave CryptoScan reports off this list, write them outside the scanned folder or pass their names to --exclude.\n")
-	}
-	if recognized {
-		b.WriteString("  " + IncludeReportsHint + "\n")
+		b.WriteString("  " + manifestsStep + "\n")
 	}
 }
 
@@ -657,8 +608,8 @@ func (r *TextReporter) writeSkippedDependencyDirs(b *strings.Builder, dirs []str
 	if len(dirs) == 1 {
 		head = "1 dependency directory was"
 	}
-	b.WriteString(r.color(colorYellow, fmt.Sprintf(
-		"\n  %s not scanned, so the packages installed there are not in this report:\n", head)))
+	b.WriteString("\n" + r.color(colorYellow, fmt.Sprintf(
+		"  %s not scanned, so the packages installed there are not in this report:\n", head)))
 	for i, d := range dirs {
 		if i == maxSkippedListed {
 			fmt.Fprintf(b, "    and %d more, listed under skippedDependencyDirs in --format json\n", len(dirs)-maxSkippedListed)
@@ -908,9 +859,9 @@ func (r *TextReporter) writeFindingsByContext(b *strings.Builder, s *scanner.Sum
 		case withheld == 0:
 			status = fmt.Sprintf("%4d reported", reported)
 		case reported == 0:
-			status = fmt.Sprintf("%4d withheld (--include-narrative shows them)", withheld)
+			status = fmt.Sprintf("%4d withheld (scan --include-narrative shows them)", withheld)
 		default:
-			status = fmt.Sprintf("%4d reported, %d withheld (--include-narrative shows them)", reported, withheld)
+			status = fmt.Sprintf("%4d reported, %d withheld (scan --include-narrative shows them)", reported, withheld)
 		}
 		b.WriteString(fmt.Sprintf("    %-12s %s\n", kind, status))
 	}

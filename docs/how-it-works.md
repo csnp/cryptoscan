@@ -54,7 +54,7 @@ A scan does not read these directories, or anything inside them, wherever they s
 | Build and test output | `.next`, `dist`, `build`, `out`, `.output`, `.nuxt`, `.cache`, `__pycache__`, `coverage`, `.nyc_output`, `bin`, `target` |
 | Examples and fixtures | `examples`, `example`, `samples`, `sample`, `demo`, `demos`, `mock`, `mocks`, `fixtures`, `testdata`, `test-fixtures` |
 
-The directories below one named `standalone` or `.egg-info` are left out too. These names match only in the letter case shown: a directory named `Dist` or `Examples` is read like any other. The scan target itself is read whatever it is called.
+The directories below one named `standalone` or `.egg-info` are left out too. These names match only in the letter case shown: a directory named `Dist` or `Examples` is read like any other. A directory that is itself the scan target is read whatever it is called.
 
 When these directories hold files, the text report and the `pqc` text view count the files, without reading them, and name the rules that matched. For a tree with one Python file in each of `src`, `examples`, `fixtures` and `testdata`, `cryptoscan scan .` reports findings from `src` alone and prints these two lines in its summary:
 
@@ -163,7 +163,7 @@ This is the maintainers' own comparison. It has not been reviewed independently,
 
 **Migration guidance**: Every finding includes specific remediation advice: which NIST PQC algorithm to migrate to (ML-KEM, ML-DSA, SLH-DSA), links to standards, and effort estimates.
 
-**Dependency scanning**: Reads package.json, requirements.txt, pyproject.toml, go.mod, pom.xml, Cargo.toml and Gemfile to identify crypto libraries in your dependencies. The scanner has no reader for build.gradle, build.gradle.kts, Pipfile, composer.json, packages.config, nuget.config or go.sum; a scan names each such file it finds as not scanned, under `skippedFiles` in JSON, and does not count it as scanned. Lock files such as package-lock.json and Cargo.lock are left out of the scan.
+**Dependency scanning**: Reads package.json, requirements.txt, pyproject.toml, go.mod, pom.xml, Cargo.toml and Gemfile to identify crypto libraries in your dependencies. The scanner has no reader for build.gradle, build.gradle.kts, Pipfile, composer.json, packages.config, nuget.config or go.sum; a scan names each such file it finds as not scanned, under `skippedFiles` in JSON, or under `unanalyzedFiles` when the file is the scan target, and does not count it as scanned. Lock files such as package-lock.json and Cargo.lock are left out of the scan.
 
 ## Architecture
 

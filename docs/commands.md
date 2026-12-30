@@ -31,12 +31,12 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 | Flag | Description |
 |------|-------------|
 | `-f, --format string` | Output format: text, json, csv, sarif, cbom (default "text") |
-| `-o, --output string` | Output file (default: stdout) |
+| `-o, --output string` | Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file |
 | `-i, --include string` | File patterns to include (comma-separated) |
-| `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern is matched against the path from the scan root (`src/*.pb.go`) |
+| `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern, or one that starts with `./`, is matched against the path from the scan root (`src/*.pb.go`, `./setup.py`, `./vendor/*`) |
 | `-d, --max-depth int` | Maximum directory depth (0 = unlimited): 1 scans only the files directly in the target, 2 adds the files in its subdirectories, and so on |
 | `-g, --group-by string` | Group the text report by: file |
-| `-c, --context int` | Lines of source to show before and after each finding (default 3) |
+| `-c, --context int` | Lines of source to show before and after each finding, in text and JSON output (default 3) |
 | `-p, --progress` | Show scan progress: the number of files scanned so far, updated in place (text output on a terminal) |
 | `--stream` | Show findings as they are discovered, up to the first 200 matches (default true) |
 | `--min-severity string` | Minimum severity to report: info, low, medium, high, critical (default "info") |
@@ -44,7 +44,6 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 | `--include-quantum-safe` | Include the SHA-2 and AES findings left out by default, which the report classes as PARTIAL |
 | `--include-narrative` | Include algorithms named in prose, log messages, documentation and config keys |
 | `--include-skipped` | Scan the directories left out by default, such as `.git`, `node_modules`, `vendor`, `dist`, `build`, `examples` and `testdata` |
-| `--include-reports` | Scan as source the files left out because they start like a CryptoScan report |
 | `-v, --verbose` | Show all findings including imports, the SHA-2 and AES findings left out by default, and narrative mentions |
 | `--no-color` | Disable colored output |
 | `--pretty` | Pretty print JSON output |
@@ -56,7 +55,7 @@ CI/CD flags:
 |------|-------------|
 | `--ignore string` | Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*") |
 | `--ignore-category string` | Categories to ignore (comma-separated, e.g., "Certificate,Library Import") |
-| `--fail-on string` | Exit non-zero if findings at this severity or higher (info, low, medium, high, critical), if any file could not be analyzed, or if a config file found without --config removed a finding at this severity or higher. When neither this flag nor failOn in the config file is set, the scan exits 1 when any finding is CRITICAL |
+| `--fail-on string` | Exit non-zero if findings at this severity or higher (info, low, medium, high, critical), if any file or directory could not be read or analyzed, or if a config file found without --config removed a finding at this severity or higher. When neither this flag nor failOn in the config file is set, the scan exits 1 when any finding is CRITICAL |
 | `--baseline string` | Baseline JSON file - only report new findings |
 | `--config string` | Config file path (default: auto-detect .cryptoscan.yaml) |
 | `--no-config` | Do not read a config file; use only command-line options |
@@ -80,14 +79,14 @@ How these flags are used in a pipeline is in [CI/CD integration](ci.md). The `.c
 
   When `CRYPTOSCAN_GIT_PASSWORD` is set, CryptoScan gives git a credential helper that reads the two values from the environment, so neither value is on the command line of `cryptoscan`, of `git` or of the helper, or in the clone's `.git/config`. git offers the password only to the host and port in the URL, so a redirect to another one does not receive it, and the credential helpers in your git configuration are not run for the clone, so they neither supply a credential nor save this one. For a URL that starts with `http://`, the variables are not used, so the password is not sent over a connection that is not encrypted. They are also not used when the URL's host is anything other than a host name made of ASCII letters, digits, dots and dashes, or an IPv6 address in brackets with no zone, such as `[2001:db8::1]`, either one with or without a port number. The host is part of the name of the git setting for the helper, and a character such as `=` in it would change which setting git reads.
 
-A user name and password written into the URL itself are on the command line of `cryptoscan` and of the `git clone` it runs, where other users of the machine can read them in the process list while the scan runs. git also writes the URL, with them, into the `.git/config` file of the temporary clone, which stays on disk if the scan is stopped before it removes the clone. The JSON report's `scanTarget` and the text and `pqc` reports name the repository without them.
+A user name and password written into the URL itself are on the command line of `cryptoscan` and of the `git clone` it runs, where other users of the machine can read them in the process list while the scan runs. git also writes the URL, with them, into the `.git/config` file of the temporary clone, which stays on disk if the scan is stopped before it removes the clone. The JSON report's `scanTarget`, a CBOM's `metadata.component` and the text and `pqc` reports name the repository without them.
 
 ## Exit codes
 
 | Code | When |
 |------|------|
 | `0` | The scan finished and none of the cases listed for `1` applies. |
-| `1` | Without `--fail-on`: at least one CRITICAL finding. With `--fail-on <severity>`: at least one finding at that severity or higher, a file that could not be analyzed, or a config file found without `--config` that removed a finding at that severity or higher. Also any error, such as a missing path, a baseline file that cannot be read or, with `--fail-on`, a config file found without `--config` that does not parse. |
+| `1` | Without `--fail-on`: at least one CRITICAL finding. With `--fail-on <severity>`: at least one finding at that severity or higher, a file or directory that could not be read or analyzed, or a config file found without `--config` that removed a finding at that severity or higher. Also any error, such as a missing path, a baseline file that cannot be read or, with `--fail-on`, a config file found without `--config` that does not parse. |
 
 By default the scan exits 1 on any CRITICAL finding and 0 otherwise. `--fail-on` replaces that default, and a `failOn` key in `.cryptoscan.yaml` does the same when the flag is not given. Findings removed by `--baseline`, `--ignore` or `--ignore-category` do not count.
 
@@ -104,15 +103,16 @@ non-zero only when the scan or the write fails. To fail a build on findings,
 use cryptoscan gate.
 
 Flags:
-  -o, --output string           Output file (default: stdout)
+  -o, --output string           Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file
   -i, --include string          File patterns to include (comma-separated globs)
-  -e, --exclude string          File patterns to exclude (comma-separated globs)
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --ignore-category string  Categories to ignore (e.g., "Certificate,Library Import")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
-      --include-reports         Scan as source the files left out because they start like a CryptoScan report
 ```
+
+A CBOM is named after the folder that was scanned, so scan the project's own folder: `cryptoscan cbom src` writes a CBOM for `src`.
 
 ```
 cryptoscan gate [path or URL] [flags]
@@ -126,12 +126,12 @@ Flags:
       --fail-on string          Exit 1 if findings at this severity or higher (default "high")
       --baseline string         Baseline JSON file - only report new findings
   -f, --format string           Output format: text, json, sarif (default "text")
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --ignore-category string  Categories to ignore (e.g., "Certificate,Library Import")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --no-config               Do not read a config file; use only command-line options
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
-      --include-reports         Scan as source the files left out because they start like a CryptoScan report
       --no-color                Disable colored output
 ```
 
@@ -149,11 +149,10 @@ fail a build on findings, use cryptoscan gate.
 Flags:
   -f, --format string           Output format: text, json (default "text")
   -i, --include string          File patterns to include (comma-separated globs)
-  -e, --exclude string          File patterns to exclude (comma-separated globs)
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
-      --include-reports         Scan as source the files left out because they start like a CryptoScan report
       --no-color                Disable colored output
 ```
 
@@ -250,22 +249,31 @@ CryptoScan writes the CBOM as a CycloneDX 1.6 document, with each algorithm as a
 - **Migration Planning**: Identifies exactly what needs to change for post-quantum readiness
 - **Audit Trail**: Documented evidence of cryptographic posture for security assessments
 
-What `cryptoscan scan . --format cbom --pretty` wrote in `crypto-samples/`, built from the v1.4.0 tag on 2026-10-16, trimmed (the `...` lines mark elided output):
+What `cryptoscan scan . --format cbom --pretty` wrote in `crypto-samples/`, built from the source after the v1.5.0 tag on 2026-12-26, trimmed (the `...` lines mark elided output). Releases 1.1.0 to 1.5.0 write the migration readiness score in `component` and have no `properties`:
 
 ```json
 {
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3d1c7229-4f1c-4310-9f26-21c11e9c1bd2",
+  "serialNumber": "urn:uuid:56d703d6-d7c5-4129-963c-361ad1b0af9b",
   "version": 1,
   "metadata": {
     ...
     "component": {
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto-inventory-summary",
-      "name": "Cryptographic Inventory Summary",
-      "description": "Migration Readiness: 37.5% (CRITICAL)"
-    }
+      "type": "application",
+      "bom-ref": "scan-target",
+      "name": "crypto-samples"
+    },
+    "properties": [
+      {
+        "name": "cryptoscan:migrationReadiness:score",
+        "value": "37.5"
+      },
+      {
+        "name": "cryptoscan:migrationReadiness:level",
+        "value": "CRITICAL"
+      }
+    ]
   },
   "components": [
     {

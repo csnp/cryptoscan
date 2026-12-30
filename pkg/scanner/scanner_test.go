@@ -311,6 +311,13 @@ func TestMatchesExclude(t *testing.T) {
 		{"src/generated", "src/generated/x.go", false, true},
 		{"src/generated", "lib/src/generated", true, false},
 
+		// A pattern that is the name or the path itself, whatever it holds.
+		{"[id].js", "app/[id].js", false, true},
+		{"[id].js", "app/i.js", false, true},
+		{"app/[id]/page.js", "app/[id]/page.js", false, true},
+		{"app/[id]/*", "app/[id]/page.js", false, true},
+		{"app/[id]/*", "app/[slug]/page.js", false, false},
+
 		// The scan root and empty patterns exclude nothing.
 		{"*", ".", true, false},
 		{"", "a.py", false, false},
@@ -320,6 +327,19 @@ func TestMatchesExclude(t *testing.T) {
 		if got := matchesExclude(tt.pattern, tt.rel, tt.isDir); got != tt.want {
 			t.Errorf("matchesExclude(%q, %q, isDir=%v) = %v, want %v", tt.pattern, tt.rel, tt.isDir, got, tt.want)
 		}
+	}
+}
+
+// A name can hold characters that a pattern reads as a wildcard, as "[id].py"
+// does. An include pattern that is the name itself names the file.
+func TestIncludePatternCanBeTheNameItself(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"[id].py", "app.py"} {
+		writeTestFile(t, dir, name, md5Source)
+	}
+	results := scanWithConfig(t, Config{Target: dir, IncludeGlobs: []string{"[id].py"}})
+	if results.FilesScanned != 1 || len(md5Findings(results)) != 1 {
+		t.Errorf("%d files scanned and %d MD5 findings, want 1 and 1", results.FilesScanned, len(md5Findings(results)))
 	}
 }
 

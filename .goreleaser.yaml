@@ -102,20 +102,29 @@ release:
 
     Verify your download with the checksums.txt file.
 
-# A cask has no install or test block: its binary stanza installs cryptoscan.
-homebrew_casks:
+# This is a formula, not a cask. Homebrew quarantines the download of a cask,
+# and macOS does not start a quarantined binary that is not notarized, which
+# the release binaries are not. GoReleaser 2.17.1 reports this key as
+# deprecated and still writes the formula.
+# TestReleaseDefinesTheHomebrewFormula in cmd/cryptoscan fails on a cask.
+brews:
   - name: cryptoscan
     repository:
       owner: csnp
       name: homebrew-tap
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    # The formula is not uploaded while this is true. The change that passes
+    # HOMEBREW_TAP_TOKEN to the release job sets it to auto and removes this
+    # comment.
     skip_upload: true
-    directory: Casks
+    directory: Formula
     homepage: https://qramm.org
     description: Cryptographic discovery tool for the post-quantum era
     license: Apache-2.0
-    binaries:
-      - cryptoscan
+    install: |
+      bin.install "cryptoscan"
+    test: |
+      assert_match version.to_s, shell_output("#{bin}/cryptoscan --version")
 
 nfpms:
   - id: packages

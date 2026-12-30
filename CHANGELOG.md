@@ -284,17 +284,17 @@ All notable changes to CryptoScan are recorded here. This project follows
   out, where it called them quantum-safe; `pqc --help` calls them PARTIAL too. The `--fail-on` help says
   that, when neither the flag nor `failOn` in the config file is set, the scan
   exits 1 when any finding is CRITICAL.
-- **The release configuration uses the current GoReleaser keys.**
-  `goreleaser check` (GoReleaser 2.17.1) reported `archives.format`,
-  `archives.format_overrides.format` and `brews` as deprecated and exited 2.
-  The archives now set `formats`, and the Homebrew definition is a cask
-  (`homebrew_casks`), written to `dist/homebrew/Casks/cryptoscan.rb` in place
-  of the formula in `dist/homebrew/Formula/cryptoscan.rb`. It is still not
-  uploaded to the tap (`skip_upload: true`). A cask has no `install` or `test`
-  block, so the formula's `bin.install` and `--version` test are gone; the
-  cask's `binary "cryptoscan"` stanza installs the binary. `goreleaser check`
-  now exits 0, and a snapshot build writes the same six archives as before:
-  tar.gz for Linux and macOS, zip for Windows.
+- **The release archives use the current GoReleaser keys, and the Homebrew
+  definition stays a formula.** `goreleaser check` (GoReleaser 2.17.1)
+  reported `archives.format`, `archives.format_overrides.format` and `brews`
+  as deprecated and exited 2. The archives now set `formats`, and a snapshot
+  build writes the same six archives as before: tar.gz for Linux and macOS,
+  zip for Windows. `brews` stays, so `goreleaser check` still exits 2: the key
+  that replaces it writes a cask, Homebrew quarantines the download of a cask,
+  and macOS does not start a quarantined binary that is not notarized. The
+  formula is written to `dist/homebrew/Formula/cryptoscan.rb` and is still not
+  uploaded to a tap (`skip_upload: true`). Its test now checks that
+  `cryptoscan --version` prints the version the formula installs.
 - **A scan target URL is printed, reported and saved without its user
   information.** The JSON report's `scanTarget`, the `scanTarget` read from a
   `--baseline` file, the text and `pqc` reports, the line printed when no file

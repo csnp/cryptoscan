@@ -134,6 +134,42 @@ For each finding in a real scan, check all five:
 - [ ] `npx hackmyagent secure --ci` reports no CRITICAL or HIGH findings, or
       each one is a documented and verified false positive.
 
+## 10. Release archives, checksums and the Homebrew formula
+
+This writes the same set of files as the release job, built with the Go on
+this machine, and publishes nothing: `--snapshot` skips the publish and
+announce steps. It needs GoReleaser 2 and Ruby.
+
+```bash
+goreleaser release --snapshot --clean
+(cd dist && shasum -a 256 -c checksums.txt)
+ruby -c dist/homebrew/Formula/cryptoscan.rb
+sed -n -e 's|^ *url ".*/\(.*\)"$|\1|p' -e 's|^ *sha256 "\(.*\)"$|\1|p' dist/homebrew/Formula/cryptoscan.rb |
+  paste - - | while read -r name sum; do grep -F -x "$sum  $name" dist/checksums.txt; done
+```
+
+- [ ] `dist/` holds six archives: tar.gz for Linux and macOS and zip for
+      Windows, each for amd64 and arm64.
+- [ ] `checksums.txt` names those six and the four deb and rpm packages, and
+      `shasum` prints `OK` for each of the ten.
+- [ ] `ruby -c` prints `Syntax OK`.
+- [ ] The last command prints four lines, one for each macOS and Linux
+      archive. The checksum the formula pins is then the one in
+      `checksums.txt`.
+
+Unpack the archive for this machine and run it with no Go on `PATH`. The
+example names the archive for a Mac with Apple silicon.
+
+```bash
+a=$(mktemp -d)
+tar -xzf dist/cryptoscan_*_darwin_arm64.tar.gz -C $a
+env PATH=/usr/bin:/bin $a/cryptoscan version
+env PATH=/usr/bin:/bin $a/cryptoscan scan crypto-samples
+```
+
+- [ ] The version is the one in the archive's name.
+- [ ] The scan reports findings and exits 1, because some are CRITICAL.
+
 ## Result
 
 - Version:

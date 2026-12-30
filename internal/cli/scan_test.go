@@ -326,11 +326,11 @@ func TestPrintScanningFooter(t *testing.T) {
 	}
 }
 
-// TestPrintScanningFooterCountsReportedFindings uses the counts from a scan of
+// TestScanningFooterCountsReported uses the counts from a scan of
 // crypto-samples, where 121 matches are listed and 110 findings remain after
 // deduplication. The footer leads with the number the report prints as Total
 // Findings and accounts for every listed match.
-func TestPrintScanningFooterCountsReportedFindings(t *testing.T) {
+func TestScanningFooterCountsReported(t *testing.T) {
 	tests := []struct {
 		name  string
 		tally streamTally
@@ -384,11 +384,11 @@ func TestPrintScanningFooterCountsReportedFindings(t *testing.T) {
 	}
 }
 
-// TestPrintScanningFooterSaysNothingWasScanned checks the footer of a scan
+// TestScanningFooterSaysNothingScanned checks the footer of a scan
 // that read no files: it says that nothing was checked, in the words of the
 // text report, and has no check mark in color either. A scan that read a file
 // keeps its check mark.
-func TestPrintScanningFooterSaysNothingWasScanned(t *testing.T) {
+func TestScanningFooterSaysNothingScanned(t *testing.T) {
 	const nothing = "Nothing was checked: no files were scanned under /repo/empty"
 	for _, useColor := range []bool{false, true} {
 		output := captureStdout(func() {
@@ -416,10 +416,10 @@ func TestPrintScanningFooterSaysNothingWasScanned(t *testing.T) {
 	}
 }
 
-// TestRunScanOfEmptyDirectorySaysNothingWasScanned runs the scan command on an
+// TestScanOfEmptyDirectorySaysNothing runs the scan command on an
 // empty directory with findings streamed. The footer and the report both say
 // that nothing was checked, and neither prints a check mark.
-func TestRunScanOfEmptyDirectorySaysNothingWasScanned(t *testing.T) {
+func TestScanOfEmptyDirectorySaysNothing(t *testing.T) {
 	dir := t.TempDir()
 	resetConfigScanFlags()
 	defer resetConfigScanFlags()
@@ -642,6 +642,7 @@ func resetPipelineFlags(t *testing.T) {
 		includeGlobs = ""
 		excludeGlobs = ""
 		includeSkipped = false
+		includeDocs = false
 		minSeverity = "info"
 		noColor = true
 		showProgress = false
@@ -658,10 +659,10 @@ func resetPipelineFlags(t *testing.T) {
 
 // A flag variable a test changes after calling resetPipelineFlags is back
 // where resetPipelineFlags put it when that test ends. The skipped-file tests
-// set failOn to "low" this way; TestRunScanExcludesFromFlagConfigAndDefaults,
+// set failOn to "low" this way; TestRunScanExcludesFromEverySource,
 // which does not set failOn, then ran with that threshold, and its runScan
 // call ended the test binary with exit code 1.
-func TestResetPipelineFlagsPutsTheDefaultsBackWhenTheTestEnds(t *testing.T) {
+func TestResetPipelineFlagsRestoresDefaults(t *testing.T) {
 	t.Run("earlier test", func(t *testing.T) {
 		resetPipelineFlags(t)
 		failOn = "low"
@@ -670,6 +671,7 @@ func TestResetPipelineFlagsPutsTheDefaultsBackWhenTheTestEnds(t *testing.T) {
 		configFile = "other.yaml"
 		gateFailOn = "critical"
 		includeSkipped = true
+		includeDocs = true
 	})
 	for _, v := range []struct{ name, got, want string }{
 		{"failOn", failOn, ""},
@@ -684,6 +686,9 @@ func TestResetPipelineFlagsPutsTheDefaultsBackWhenTheTestEnds(t *testing.T) {
 	}
 	if includeSkipped {
 		t.Error("includeSkipped = true after the earlier test ended, want the default false")
+	}
+	if includeDocs {
+		t.Error("includeDocs = true after the earlier test ended, want the default false")
 	}
 }
 
@@ -767,10 +772,10 @@ func resetConfigScanFlags() {
 	showProgress = false
 }
 
-// TestRunScanReportsAutoDetectedConfigFile is the reproduction from the issue:
+// TestRunScanReportsDetectedConfigFile is the reproduction from the issue:
 // a .cryptoscan.yaml that ignores every pattern used to leave the report with
 // a check mark and no mention of the file.
-func TestRunScanReportsAutoDetectedConfigFile(t *testing.T) {
+func TestRunScanReportsDetectedConfigFile(t *testing.T) {
 	dir := configScanDir(t, "ignore:\n  patterns: [\"*\"]\n")
 	resetConfigScanFlags()
 	defer resetConfigScanFlags()
@@ -896,9 +901,9 @@ func TestRunScanRejectsConfigWithNoConfig(t *testing.T) {
 	}
 }
 
-// TestRunScanWarnsAboutUnparsableConfigFile covers an auto-detected file that
+// TestRunScanWarnsOfUnparsableConfig covers an auto-detected file that
 // is not valid YAML, which used to be dropped without any output.
-func TestRunScanWarnsAboutUnparsableConfigFile(t *testing.T) {
+func TestRunScanWarnsOfUnparsableConfig(t *testing.T) {
 	dir := configScanDir(t, "ignore: [unclosed\n")
 	resetConfigScanFlags()
 	defer resetConfigScanFlags()
@@ -954,10 +959,10 @@ func TestRunScanInvalidPath(t *testing.T) {
 	}
 }
 
-// TestRunScanExcludesFromFlagConfigAndDefaults checks that the --exclude flag,
+// TestRunScanExcludesFromEverySource checks that the --exclude flag,
 // the config file ignore.files list and the default excludes all skip the
 // directories they name.
-func TestRunScanExcludesFromFlagConfigAndDefaults(t *testing.T) {
+func TestRunScanExcludesFromEverySource(t *testing.T) {
 	tmpDir := t.TempDir()
 	content := "key = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n"
 	for _, dir := range []string{"vendor", "venv", "test", "generated", "src"} {
@@ -1144,7 +1149,7 @@ func TestScanRejectsEmptyFormat(t *testing.T) {
 	}
 }
 
-func TestScanRejectsUnknownFailOnBeforeAnyOutput(t *testing.T) {
+func TestScanRejectsUnknownFailOnFirst(t *testing.T) {
 	dir := t.TempDir()
 
 	stdout, _, err := executeScan(t, dir, "--fail-on", "extreme", "--format", "json")
@@ -1334,7 +1339,7 @@ func assertHoldsNone(t *testing.T, what, text string, parts ...string) {
 // A repository URL can carry a user name and a password for git to clone
 // with. The report's scanTarget, a baseline saved from that report, and the
 // text and pqc reports name the repository without them.
-func TestScanOfAURLWithUserInformationNamesTheRepositoryWithoutIt(t *testing.T) {
+func TestURLScanNamesRepositoryWithoutUser(t *testing.T) {
 	isolateGit(t)
 	target, user, password := userinfoTarget()
 	cloneLocally(t, target)
@@ -1404,7 +1409,7 @@ func TestScanOfAURLWithUserInformationNamesTheRepositoryWithoutIt(t *testing.T) 
 
 // A clone that is refused leaves neither the user nor the password of its URL
 // on any output stream or in any file the scan writes.
-func TestRefusedCloneOfAURLWithUserInformationPrintsAndSavesNeitherPart(t *testing.T) {
+func TestRefusedCloneLeavesOutUserInfo(t *testing.T) {
 	isolateGit(t)
 	resetPipelineFlags(t)
 	scratch := t.TempDir()
@@ -1439,7 +1444,7 @@ func TestRefusedCloneOfAURLWithUserInformationPrintsAndSavesNeitherPart(t *testi
 // A URL with a scheme the scanner does not clone, such as ssh://, is read as a
 // local path. The error for that path names it without the URL's user
 // information, and the next step for a missing path still follows it.
-func TestScanOfAnUnclonedURLWithUserInformationNamesItWithoutIt(t *testing.T) {
+func TestUnclonedURLIsNamedWithoutUser(t *testing.T) {
 	resetPipelineFlags(t)
 	_, user, password := userinfoTarget()
 	target := strings.Join([]string{"ssh", "://", user, ":", password, "@", "127.0.0.1:1", "/repo.git"}, "")
@@ -1464,7 +1469,7 @@ func TestScanOfAnUnclonedURLWithUserInformationNamesItWithoutIt(t *testing.T) {
 // A target with no user information is reported exactly as it was typed: a
 // URL without it, the user@host:path form, which has no place for a password,
 // and a local path holding "@".
-func TestScanTargetWithoutUserInformationIsReportedAsTyped(t *testing.T) {
+func TestPlainScanTargetIsReportedAsTyped(t *testing.T) {
 	isolateGit(t)
 	url := strings.Join([]string{"http", "://", "127.0.0.1:1", "/repo.git"}, "")
 	scp := strings.Join([]string{"git", "@", "127.0.0.1", ":", "repo.git"}, "")

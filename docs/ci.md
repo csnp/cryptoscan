@@ -61,23 +61,16 @@ at either end, write `?` for that character. With neither `--fail-on` nor a
 When the target is a single file, or a pipe as in `cryptoscan gate /dev/stdin`,
 nothing else is checked. A target that is not searched because of what it holds,
 a compiled program or minified code, therefore counts as not analyzed and makes
-these runs exit 1. So does a file that CryptoScan leaves out for its name:
-
-| Kind | Names |
-|------|-------|
-| Documentation and text | `.md`, `.markdown` and `.rst` files, `.txt` files other than `requirements.txt`, and files whose name starts with `README`, `CHANGELOG`, `CONTRIBUTING` or `LICENSE`, in any letter case, such as `LICENSE-MIT` or `changelog.yaml`; source code is read all the same, such as `license_check.py`, and so is a program without an ending, such as `license-checker` |
-| Lock files | `*.lock`, `package-lock.json`, `packages.lock.json` and `pnpm-lock.yaml` |
-| Minified code and source maps | `*.min.js`, `*-min.js`, `*.min.css`, `*-min.css` and `*.map` |
-| Backup copies | `*.bak`, `*.orig`, `*.old` and `*.disabled` |
-| Binary files | Files with one of the common endings of images, archives, fonts, media, databases, Office and PDF files, programs and libraries, in small letters, such as `logo.png` or `app.jar`, and `*.bin` and `*.dat` |
-| Package metadata | `PKG-INFO` and `METADATA` |
-| Manifests that CryptoScan has no reader for | `build.gradle`, `Pipfile` and [the others](how-it-works.md#what-these-capabilities-mean) |
+these runs exit 1. So does a file that CryptoScan leaves out for its name, such
+as `README.md`, `logo.png` or `yarn.lock`
+([the full list](how-it-works.md#files-that-are-not-scanned)).
 
 A step that runs `gate` on each changed file has to leave such files out: list
 their names under `ignore.files`, as in `"*.md"` with the quotes, in a config
 file that you name with `--config`, or run `gate` on the directory, where they
-do not change the exit code. For a single file, a pattern is matched against the name alone,
-without its directory.
+do not change the exit code. For a single file, a pattern is matched against
+the name alone, without its directory. `--include-docs` scans documentation and
+text files as the target too.
 
 No rule on names applies to a pipe, or to a file on standard input: neither the
 names above nor the patterns in `--include`, `--exclude` and `ignore.files`.
@@ -140,6 +133,26 @@ the run's `invocations[].toolConfigurationNotifications`. JSON
 output carries the counts, the rules that matched and the directories under
 `skipped`. They do not change the exit code. Pass `--include-skipped` to scan
 them.
+
+The files that a scan of a directory leaves out for their names are counted in
+the same places, as in
+`3 files were not scanned because of their kind (documentation or text: 1, binary file: 1, lock file: 1).`,
+and JSON output carries the counts under `skippedKinds`. The code in `docs`,
+`doc`, `documentation` and `wiki` folders is among them, for `gate` too, and the
+report names these folders, as in
+`Of the documentation or text files, 3 are in documentation folders: docs (2), src/wiki (1).`
+None of this changes the exit code. Pass `--include-docs` to scan documentation
+and text files: `gate` then fails on a weak cipher in `docs/app.py`, while a page such as
+`docs/guide.md` is rated MEDIUM at most. That includes a private key in a page,
+which `gate` passes unless you add `--fail-on medium`.
+[Which files count as pages](how-it-works.md#files-that-are-not-scanned)
+is listed there.
+
+When a scan reads no file, every format says
+`Nothing was checked: no files were scanned under <target>`: the text report in
+its summary, the others on stderr, above the counts that explain it. For a
+directory, that does not change the exit code either. JSON output carries the
+number of files read under `filesScanned`.
 
 Without `--fail-on`, the scan exits 1 on any CRITICAL finding. The full table is in [Exit codes](commands.md#exit-codes).
 

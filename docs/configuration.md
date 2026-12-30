@@ -55,7 +55,7 @@ instead. Pass `--no-config` to ignore config files and use only command-line opt
 |-----|---------|--------|
 | `ignore.patterns` | `--ignore` | Pattern IDs; a trailing `*` matches a family, such as `RSA-*` |
 | `ignore.categories` | `--ignore-category` | Category names, such as `Certificate` or `Library Import` |
-| `ignore.files` | `--exclude` | File patterns, in quotes when they start with `*` or `[`; a name that holds wildcard characters, such as `"[id].js"`, can be listed as it is |
+| `ignore.files` | `--exclude` | File and directory patterns, as in `"*_test.py"`, `vendor/*` or `src/**/*.pb.go`, where `**` stands for any number of directories, including none. A pattern that starts with `*` or `[` goes in quotes; a name that holds wildcard characters, such as `"[id].js"`, can be listed as it is |
 | `failOn` | `--fail-on` | info, low, medium, high, critical |
 | `minSeverity` | `--min-severity` | info, low, medium, high, critical |
 | `format` | `--format` | text, json, csv, sarif, cbom |

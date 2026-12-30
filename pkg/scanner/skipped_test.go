@@ -62,12 +62,18 @@ func TestScanListsMinifiedFileNameAsSkipped(t *testing.T) {
 			suffix := name[strings.IndexAny(name, ".-"):]
 			want := []SkippedFile{{File: path, Reason: "minified: the file name ends in " + strings.ToLower(suffix)}}
 
-			results := scanWithConfig(t, Config{Target: dir, ExcludeGlobs: DefaultExcludeGlobs})
+			results := scanWithConfig(t, Config{Target: dir, DefaultExcludes: DefaultExcludeGlobs})
 			if !reflect.DeepEqual(results.SkippedFiles, want) {
 				t.Errorf("SkippedFiles = %+v, want %+v", results.SkippedFiles, want)
 			}
 			if len(results.Findings) != 0 {
 				t.Errorf("expected no findings, got %+v", results.Findings)
+			}
+
+			// A pattern of the user's accepts that the file is not scanned.
+			results = scanWithConfig(t, Config{Target: dir, DefaultExcludes: DefaultExcludeGlobs, ExcludeGlobs: []string{name}})
+			if len(results.SkippedFiles) != 0 {
+				t.Errorf("--exclude %s: SkippedFiles = %+v, want none", name, results.SkippedFiles)
 			}
 		})
 	}
@@ -75,7 +81,7 @@ func TestScanListsMinifiedFileNameAsSkipped(t *testing.T) {
 
 // A minified file that another rule keeps out of the scan is not listed: the
 // list names what the minified rule alone left out.
-func TestSkippedFilesLeaveOutFilesOtherRulesExclude(t *testing.T) {
+func TestSkippedFilesHeedOtherRules(t *testing.T) {
 	dir := t.TempDir()
 	for _, sub := range []string{"docs", "node_modules"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
@@ -89,14 +95,14 @@ func TestSkippedFilesLeaveOutFilesOtherRulesExclude(t *testing.T) {
 	writeTestFile(t, dir, "app.min.js", "var a = 1;\n")
 
 	// --include *.go would not have scanned app.min.js either.
-	results := scanWithConfig(t, Config{Target: dir, ExcludeGlobs: DefaultExcludeGlobs, IncludeGlobs: []string{"*.go"}})
+	results := scanWithConfig(t, Config{Target: dir, DefaultExcludes: DefaultExcludeGlobs, IncludeGlobs: []string{"*.go"}})
 	if len(results.SkippedFiles) != 0 {
 		t.Errorf("with --include *.go, expected nothing listed as skipped, got %+v", results.SkippedFiles)
 	}
 
 	// Without it, only the file at the top is listed: documentation is not
 	// scanned by default, and node_modules is never walked.
-	results = scanWithConfig(t, Config{Target: dir, ExcludeGlobs: DefaultExcludeGlobs})
+	results = scanWithConfig(t, Config{Target: dir, DefaultExcludes: DefaultExcludeGlobs})
 	want := []SkippedFile{{File: filepath.Join(dir, "app.min.js"), Reason: "minified: the file name ends in .min.js"}}
 	if !reflect.DeepEqual(results.SkippedFiles, want) {
 		t.Errorf("SkippedFiles = %+v, want %+v", results.SkippedFiles, want)
@@ -105,7 +111,7 @@ func TestSkippedFilesLeaveOutFilesOtherRulesExclude(t *testing.T) {
 
 // A line of 1 MB or more is longer than the scanner reads. The file used to be
 // counted as scanned and dropped without a word, like a minified one.
-func TestScanListsFileWithLineTooLongToReadAsSkipped(t *testing.T) {
+func TestScanListsFileWithLongLineAsSkipped(t *testing.T) {
 	const limit = 1 << 20 // the scanner's line limit, 1 MB
 
 	dir := t.TempDir()
@@ -158,7 +164,7 @@ func TestSkippedFilesAreNotCountedAsScanned(t *testing.T) {
 // Files are scanned in parallel, so the list is sorted to keep the report the
 // same from run to run, and JSON always carries it, as an empty array when
 // nothing was skipped.
-func TestSkippedFilesAreSortedAndAlwaysWritten(t *testing.T) {
+func TestSkippedFilesAreSortedAndWritten(t *testing.T) {
 	dir := t.TempDir()
 	var want []SkippedFile
 	for _, name := range []string{"e.js", "a.js", "d.js", "b.js", "c.js"} {
@@ -191,7 +197,7 @@ func TestSkippedFilesAreSortedAndAlwaysWritten(t *testing.T) {
 // A node_modules directory is never walked, and the results name each one the
 // walk passed over, relative to the scan root. One inside another is not
 // reached, so it is not listed. A scan with none lists an empty array.
-func TestScanListsNodeModulesDirectoriesItDidNotEnter(t *testing.T) {
+func TestScanListsSkippedNodeModules(t *testing.T) {
 	dir := t.TempDir()
 	for _, sub := range []string{
 		filepath.Join("node_modules", "jsonwebtoken", "node_modules", "jws"),

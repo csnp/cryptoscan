@@ -39,7 +39,7 @@ func TestPipeIsReadWhateverItsName(t *testing.T) {
 // its name gave a report of nothing, and the run passed. The file is listed
 // with the rule, unless a pattern of the user's leaves it out. In a scan of
 // the directory it is in, it is not listed as one that was not analyzed.
-func TestTargetLeftOutForItsNameIsNotAnalyzed(t *testing.T) {
+func TestTargetLeftOutByNameIsNotAnalyzed(t *testing.T) {
 	for name, reason := range map[string]string{
 		"README.md":          "files of this kind are not scanned: documentation or text",
 		"notes.txt":          "files of this kind are not scanned: documentation or text",
@@ -54,7 +54,7 @@ func TestTargetLeftOutForItsNameIsNotAnalyzed(t *testing.T) {
 		"Cargo.Lock":         "files of this kind are not scanned: lock file",
 		"packages.lock.json": "files of this kind are not scanned: lock file",
 		"pnpm-lock.yaml":     "files of this kind are not scanned: lock file",
-		"flake.lock":         "files of this kind are not scanned: the name matches *.lock",
+		"flake.lock":         "files of this kind are not scanned: lock file",
 		"app.py.bak":         "files of this kind are not scanned: backup or disabled copy",
 		"app.py.orig":        "files of this kind are not scanned: backup or disabled copy",
 		"app.py.disabled":    "files of this kind are not scanned: backup or disabled copy",

@@ -32,8 +32,8 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 |------|-------------|
 | `-f, --format string` | Output format: text, json, csv, sarif, cbom (default "text") |
 | `-o, --output string` | Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file |
-| `-i, --include string` | File patterns to include (comma-separated) |
-| `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern, or one that starts with `./`, is matched against the path from the scan root (`src/*.pb.go`, `./setup.py`, `./vendor/*`) |
+| `-i, --include string` | File patterns to include (comma-separated), by the rules of `--exclude`: a file name (`*.go`), a directory with everything in it (`src/*`), or a path from the scan root (`cmd/**/*.go`). The one difference: a pattern with a wildcard and no directory in it (`*.js`, `**/*.js`) matches file names only |
+| `-e, --exclude string` | File and directory patterns to exclude (comma-separated): a pattern without `/` matches a name at any depth (`vendor`, `*_test.go`), a pattern ending in `/*` or `/**` skips that directory and everything in it (`vendor/*`), and any other pattern, or one that starts with `./`, is matched against the path from the scan root (`src/*.pb.go`, `./setup.py`, `./vendor/*`). In place of a directory, `**` stands for any number of directories, including none (`src/**/*.pb.go`) |
 | `-d, --max-depth int` | Maximum directory depth (0 = unlimited): 1 scans only the files directly in the target, 2 adds the files in its subdirectories, and so on |
 | `-g, --group-by string` | Group the text report by: file |
 | `-c, --context int` | Lines of source to show before and after each finding, in text and JSON output (default 3) |
@@ -44,6 +44,7 @@ The descriptions below are the ones `cryptoscan scan --help` prints.
 | `--include-quantum-safe` | Include the SHA-2 and AES findings left out by default, which the report classes as PARTIAL |
 | `--include-narrative` | Include algorithms named in prose, log messages, documentation and config keys |
 | `--include-skipped` | Scan the directories left out by default, such as `.git`, `node_modules`, `vendor`, `dist`, `build`, `examples` and `testdata` |
+| `--include-docs` | Scan the documentation and text files left out by default, such as `README.md` and the files in `docs`, and report the findings withheld because the file or folder is named as documentation, such as `api-docs` |
 | `-v, --verbose` | Show all findings including imports, the SHA-2 and AES findings left out by default, and narrative mentions |
 | `--no-color` | Disable colored output |
 | `--pretty` | Pretty print JSON output |
@@ -104,12 +105,13 @@ use cryptoscan gate.
 
 Flags:
   -o, --output string           Output file (default: stdout). A report written inside the scanned folder is read by later scans like any other file
-  -i, --include string          File patterns to include (comma-separated globs)
-  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
+  -i, --include string          File patterns to include (comma-separated), by the rules of --exclude: a file name (*.go), a directory with everything in it (src/*), or a path from the scan root (cmd/**/*.go). The one difference: a pattern with a wildcard and no directory in it (*.js, **/*.js) matches file names only
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*). In place of a directory, ** stands for any number of directories, including none (src/**/*.pb.go)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --ignore-category string  Categories to ignore (e.g., "Certificate,Library Import")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
+      --include-docs            Scan the documentation and text files left out by default, such as README.md and the files in docs, and report the findings withheld because the file or folder is named as documentation, such as api-docs
 ```
 
 A CBOM is named after the folder that was scanned, so scan the project's own folder: `cryptoscan cbom src` writes a CBOM for `src`.
@@ -126,12 +128,13 @@ Flags:
       --fail-on string          Exit 1 if findings at this severity or higher (default "high")
       --baseline string         Baseline JSON file - only report new findings
   -f, --format string           Output format: text, json, sarif (default "text")
-  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*). In place of a directory, ** stands for any number of directories, including none (src/**/*.pb.go)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --ignore-category string  Categories to ignore (e.g., "Certificate,Library Import")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --no-config               Do not read a config file; use only command-line options
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
+      --include-docs            Scan the documentation and text files left out by default, such as README.md and the files in docs, and report the findings withheld because the file or folder is named as documentation, such as api-docs
       --no-color                Disable colored output
 ```
 
@@ -148,11 +151,12 @@ fail a build on findings, use cryptoscan gate.
 
 Flags:
   -f, --format string           Output format: text, json (default "text")
-  -i, --include string          File patterns to include (comma-separated globs)
-  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)
+  -i, --include string          File patterns to include (comma-separated), by the rules of --exclude: a file name (*.go), a directory with everything in it (src/*), or a path from the scan root (cmd/**/*.go). The one difference: a pattern with a wildcard and no directory in it (*.js, **/*.js) matches file names only
+  -e, --exclude string          File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*). In place of a directory, ** stands for any number of directories, including none (src/**/*.pb.go)
       --ignore string           Pattern IDs to ignore (comma-separated, e.g., "RSA-001,CERT-*")
       --config string           Config file path (default: auto-detect .cryptoscan.yaml)
       --include-skipped         Scan the directories left out by default, such as .git, node_modules, vendor, dist, build, examples and testdata
+      --include-docs            Scan the documentation and text files left out by default, such as README.md and the files in docs, and report the findings withheld because the file or folder is named as documentation, such as api-docs
       --no-color                Disable colored output
 ```
 
@@ -187,6 +191,10 @@ cryptoscan scan . --group-by file
 
 # Scan only specific file types
 cryptoscan scan . --include "*.go,*.py,*.java,*.js,*.ts"
+
+# Scan one directory, or one type of file at any depth in it
+cryptoscan scan . --include "src/*"
+cryptoscan scan . --include "src/**/*.py"
 
 # Exclude vendor and test directories
 cryptoscan scan . --exclude "vendor/*,node_modules/*,*_test.go"

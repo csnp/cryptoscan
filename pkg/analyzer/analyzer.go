@@ -153,7 +153,6 @@ var dependencyFiles = map[string]bool{
 
 func detectFileType(path, name, ext string, lang Language) FileType {
 	nameLower := strings.ToLower(name)
-	pathLower := strings.ToLower(path)
 
 	// Dependency manifests
 	if dependencyFiles[nameLower] {
@@ -172,11 +171,8 @@ func detectFileType(path, name, ext string, lang Language) FileType {
 	if lang == LangMarkdown || ext == ".txt" || ext == ".rst" {
 		return FileTypeDocumentation
 	}
-	docDirs := []string{"/docs/", "/doc/", "/documentation/", "/wiki/"}
-	for _, dir := range docDirs {
-		if strings.Contains(pathLower, dir) {
-			return FileTypeDocumentation
-		}
+	if DocumentationDir(path) != "" {
+		return FileTypeDocumentation
 	}
 	// license_check.go is source, whatever its name starts with.
 	if !isSource(nameLower, lang) && !isCommand(name) &&
@@ -185,6 +181,12 @@ func detectFileType(path, name, ext string, lang Language) FileType {
 		return FileTypeDocumentation
 	}
 
+	return typeByContent(path, name, ext, lang)
+}
+
+// typeByContent returns the type of a file that is no manifest, certificate,
+// key or documentation.
+func typeByContent(path, name, ext string, lang Language) FileType {
 	// Configuration
 	configExts := map[string]bool{
 		".yaml": true, ".yml": true, ".json": true, ".toml": true,

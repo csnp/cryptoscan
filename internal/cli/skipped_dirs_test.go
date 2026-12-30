@@ -88,7 +88,7 @@ func findingDirs(t *testing.T, dir string, report jsonScan) []string {
 
 // The reproduction from the report: the scan read src/ only, said
 // "Scanned: 1 files" and nothing else, and had no flag to read the rest.
-func TestScanCountsSkippedDirectoriesAndIncludeSkippedScansThem(t *testing.T) {
+func TestIncludeSkippedScansWhatWasCounted(t *testing.T) {
 	dir := skippedDirsFixture(t)
 
 	var report jsonScan
@@ -144,9 +144,9 @@ func TestScanCountsSkippedDirectoriesAndIncludeSkippedScansThem(t *testing.T) {
 // The reproduction from the report on the pqc text view: one file, under
 // examples/. The view said only that nothing was checked, while scan printed
 // the count and the hint. The view now prints both lines and the command
-// prints no notice beside it; --format json prints the notice on stderr; with
+// prints no notice beside it; --format json prints them on stderr; with
 // --include-skipped the view lists the file's MD5 call and no count.
-func TestPqcCountsTheFilesInSkippedDirectories(t *testing.T) {
+func TestPqcCountsFilesInSkippedDirectories(t *testing.T) {
 	dir := t.TempDir()
 	writeFixtureFile(t, filepath.Join(dir, "examples", "a.py"), "import hashlib; h = hashlib.md5()\n")
 	const (
@@ -175,7 +175,8 @@ func TestPqcCountsTheFilesInSkippedDirectories(t *testing.T) {
 	if !json.Valid([]byte(out)) {
 		t.Errorf("pqc --format json output is not JSON:\n%s", out)
 	}
-	if want := "cryptoscan: " + summary + " " + hint + "\n"; stderr != want {
+	if want := "cryptoscan: Nothing was checked: no files were scanned under " + dir + "\n" +
+		"cryptoscan: " + summary + " " + hint + "\n"; stderr != want {
 		t.Errorf("pqc --format json stderr = %q, want %q", stderr, want)
 	}
 
@@ -191,8 +192,8 @@ func TestPqcCountsTheFilesInSkippedDirectories(t *testing.T) {
 // Every command that runs a scan takes the flag the report suggests, with
 // the same help, since gate prints the scan's text report, cbom prints the
 // notice, and pqc prints the text report's two lines in its text view and the
-// notice for --format json (TestPqcCountsTheFilesInSkippedDirectories).
-func TestIncludeSkippedOnEveryCommandThatScans(t *testing.T) {
+// notice for --format json (TestPqcCountsFilesInSkippedDirectories).
+func TestIncludeSkippedOnEveryScanCommand(t *testing.T) {
 	for _, cmd := range []*cobra.Command{scanCmd, gateCmd, cbomCmd, pqcCmd} {
 		f := cmd.Flags().Lookup("include-skipped")
 		if f == nil {

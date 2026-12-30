@@ -37,7 +37,7 @@ func findingFiles(t *testing.T, root string, results *Results) []string {
 // word: the results said how many files were scanned and nothing about the
 // ones that were not. Each one is now listed with the rule that matched it
 // and the number of files in it, and IncludeSkipped scans them.
-func TestScanCountsTheDirectoriesTheDefaultRulesSkip(t *testing.T) {
+func TestScanCountsDefaultSkippedDirectories(t *testing.T) {
 	skipped := []string{
 		".git/hooks/a.py",       // version control
 		"examples/a.py",         // examples
@@ -87,7 +87,7 @@ func TestScanCountsTheDirectoriesTheDefaultRulesSkip(t *testing.T) {
 // walk looked the name up as written, and matched path rules such as /dist/
 // against the lowercased path. The default rules now match a name only as
 // written, so Dist is scanned with everything in it.
-func TestDirectoryNamedInOtherLetterCaseIsScannedWhole(t *testing.T) {
+func TestDirectoryInOtherLetterCaseIsScanned(t *testing.T) {
 	root := writeRSATree(t, "Dist/top.py", "Dist/sub/s.py")
 
 	results := scanWithConfig(t, Config{Target: root, DefaultExcludes: DefaultExcludeGlobs})
@@ -106,7 +106,7 @@ func TestDirectoryNamedInOtherLetterCaseIsScannedWhole(t *testing.T) {
 // Every directory name the default rules leave out, and every path a path
 // rule names, matches only as written: written in capitals, it is scanned
 // with everything in it, and nothing is counted as skipped.
-func TestDefaultDirectoryRulesMatchNamesAsWritten(t *testing.T) {
+func TestDefaultDirectoryRulesMatchCase(t *testing.T) {
 	seen := map[string]bool{}
 	for name := range skipDirNames {
 		seen[name] = true
@@ -142,7 +142,7 @@ func TestDefaultDirectoryRulesMatchNamesAsWritten(t *testing.T) {
 
 // A default pattern that names files still applies with IncludeSkipped; only
 // the ones that name a directory and everything in it are lifted.
-func TestIncludeSkippedKeepsDefaultFilePatterns(t *testing.T) {
+func TestIncludeSkippedKeepsFilePatterns(t *testing.T) {
 	root := writeRSATree(t, "src/a.py", "src/b_gen.py", "vendor/c.py")
 	defaults := []string{"vendor/*", "*_gen.py"}
 
@@ -158,29 +158,44 @@ func TestIncludeSkippedKeepsDefaultFilePatterns(t *testing.T) {
 	}
 }
 
-// A directory is counted only when the default rules are what keeps it out.
-// One that the user's exclude patterns or the config file name, or that the
-// depth limit keeps out, would stay out with IncludeSkipped too, and files
-// below the depth limit would not be read either.
-func TestSkippedDirectoriesLeaveOutWhatOtherRulesKeepOut(t *testing.T) {
+// A directory that the user's exclude patterns name, or that the depth limit
+// keeps out, is not counted: the user asked for it to be left out, and files
+// below the depth limit would not be read either. One that the config file
+// names as well is counted, since the default rules leave it out first. The
+// report said nothing of it.
+func TestSkippedDirectoriesHeedOtherRules(t *testing.T) {
 	root := writeRSATree(t,
 		"src/d.py",
 		"examples/a.py",         // the user's --exclude names it
-		"testdata/a.py",         // the config file's ignore.files names it
+		"testdata/a.py",         // counted: the config file's ignore.files names it
 		"fixtures/a.py",         // counted
 		"fixtures/deep/b.py",    // below the depth limit
 		"src/node_modules/c.py", // at the depth limit
 	)
 
-	results := scanWithConfig(t, Config{
+	cfg := Config{
 		Target:       root,
 		ExcludeGlobs: []string{"examples"},
 		ConfigFile:   &ConfigFileRules{IgnoreFiles: []string{"testdata/*"}},
 		MaxDepth:     2,
-	})
-	want := SkippedDirectories{Files: 1, Directories: 1, Rules: []string{"fixtures"}, Paths: []string{"fixtures"}}
-	if !reflect.DeepEqual(results.Skipped, want) {
-		t.Errorf("Skipped = %+v, want %+v", results.Skipped, want)
+	}
+	results := scanWithConfig(t, cfg)
+	want := SkippedDirectories{
+		Files:       2,
+		Directories: 2,
+		Rules:       []string{"fixtures", "testdata"},
+		Paths:       []string{"fixtures", "testdata"},
+	}
+	if !reflect.DeepEqual(results.Skipped, want) || results.Config.PathsSkipped != (ConfigPathsSkipped{}) {
+		t.Errorf("Skipped = %+v and PathsSkipped = %+v, want %+v and nothing", results.Skipped, results.Config.PathsSkipped, want)
+	}
+
+	// With IncludeSkipped the config file is what keeps it out.
+	cfg.IncludeSkipped = true
+	results = scanWithConfig(t, cfg)
+	if results.Skipped.Directories != 0 || results.Config.PathsSkipped != (ConfigPathsSkipped{Directories: 1}) {
+		t.Errorf("with IncludeSkipped, Skipped = %+v and PathsSkipped = %+v, want nothing and testdata",
+			results.Skipped, results.Config.PathsSkipped)
 	}
 }
 
@@ -203,7 +218,7 @@ func TestScanRootIsNotCountedAsSkipped(t *testing.T) {
 // IncludeSkipped then scanned the clone's git metadata. The clone's .git is
 // now neither counted nor walked; the repository's own directories are still
 // counted, and a checkout's .git is still counted in a local scan.
-func TestURLScanDoesNotCountItsCloneGitDirectory(t *testing.T) {
+func TestURLScanDoesNotCountCloneGitDir(t *testing.T) {
 	work := writeRSATree(t, "src/a.py", "examples/b.py")
 	url := serveGitRepository(t, work)
 

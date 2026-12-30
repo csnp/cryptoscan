@@ -49,7 +49,7 @@ func TestTextReportListsUnanalyzedFiles(t *testing.T) {
 // The request to report the file is for an internal error, which is a scanner
 // defect. An entry for a package.json that could not be decoded points at the
 // part of the file to check, and does not add the request.
-func TestTextReportAsksForAReportOnlyForAnInternalError(t *testing.T) {
+func TestTextReportAsksToReportInternalError(t *testing.T) {
 	const request = "Report this at https://github.com/csnp/cryptoscan/issues with the line shown."
 	manifest := scanner.UnanalyzedFile{
 		File:   "/test/path/package.json",
@@ -96,11 +96,12 @@ func TestTextReportAsksForAReportOnlyForAnInternalError(t *testing.T) {
 // it was not searched because of what it holds or because of its name; a
 // skipped file has the same next step. Such a target can be accepted by its
 // name, which /dev/stdin does not have.
-func TestTextReportGivesTheNextStepForAFileNotAnalyzed(t *testing.T) {
+func TestTextReportGivesNextStepForUnread(t *testing.T) {
 	const (
 		report   = "  Report this at https://github.com/csnp/cryptoscan/issues with the line shown.\n"
 		unread   = "  Fix the cause shown and scan again, or leave them out: pass each path, as seen from the scanned directory (for a single file, its name), to --exclude.\n"
 		built    = "  Scan the source these files were built from, or search them for algorithm names.\n"
+		docs     = "  Scan documentation with --include-docs.\n"
 		kind     = "  To scan this file all the same, pass it on standard input (on Linux and macOS: cryptoscan scan /dev/stdin < FILE).\n"
 		manifest = "  Check the dependency manifests for cryptography libraries by hand.\n"
 		accept   = "  To accept that a file is not scanned, pass its name to --exclude.\n"
@@ -117,8 +118,8 @@ func TestTextReportGivesTheNextStepForAFileNotAnalyzed(t *testing.T) {
 		"starts like a compiled program: the scanner reads source text": {built, true},
 		"files of this kind are not scanned: binary file":               {built, true},
 		"files of this kind are not scanned: source map":                {built, true},
-		"files of this kind are not scanned: documentation or text":     {kind, true},
-		"files of this kind are not scanned: the name matches *.lock":   {kind, true},
+		"files of this kind are not scanned: documentation or text":     {docs, true},
+		"files of this kind are not scanned: lock file":                 {kind, true},
 		"dependency manifest: the scanner does not read this format":    {manifest, true},
 		"not valid JSON: unexpected end of JSON input":                  {"", false},
 	} {
@@ -136,7 +137,7 @@ func TestTextReportGivesTheNextStepForAFileNotAnalyzed(t *testing.T) {
 			if line := "    " + path + "  " + reason + "\n" + want; !strings.Contains(output, line) {
 				t.Errorf("text report is missing %q", line)
 			}
-			for _, step := range []string{report, unread, built, kind, manifest, accept} {
+			for _, step := range []string{report, unread, built, docs, kind, manifest, accept} {
 				if got := strings.Contains(output, step); got != strings.Contains(want, step) {
 					t.Errorf("%s  %s: %q shown = %v", path, reason, step, got)
 				}
@@ -267,7 +268,7 @@ func TestSARIFReportListsUnanalyzedFiles(t *testing.T) {
 	}
 }
 
-func TestSARIFReportOmitsInvocationsWhenEveryFileWasAnalyzed(t *testing.T) {
+func TestSARIFOmitsInvocationsWhenAllIsRead(t *testing.T) {
 	output, err := NewSARIFReporter().Generate(createTestResults())
 	if err != nil {
 		t.Fatalf("Generate failed: %v", err)

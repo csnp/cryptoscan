@@ -101,9 +101,9 @@ func rerunWithoutConfig(c *scanner.ConfigReport, target string) string {
 }
 
 // noFindingsHeadline replaces "No cryptographic findings detected" when the
-// report is empty and a file could not be analyzed, or the config file removed
-// or skipped something, since the scan did not establish that nothing was
-// there.
+// report is empty and a file could not be analyzed, the config file removed or
+// skipped something, or findings are withheld because of the path of their
+// file, since the scan did not establish that nothing was there.
 func noFindingsHeadline(results *scanner.Results) string {
 	var reasons []string
 	if len(results.UnanalyzedFiles) > 0 {
@@ -118,6 +118,9 @@ func noFindingsHeadline(results *scanner.Results) string {
 			parts = append(parts, "kept "+skipped+" out of the scan")
 		}
 		reasons = append(reasons, "the config file "+strings.Join(parts, " and "))
+	}
+	if n := results.Summary.DocumentationSuppressed; n > 0 {
+		reasons = append(reasons, countOf(n, "finding was", "findings were")+" withheld as documentation")
 	}
 	return "No findings reported: " + strings.Join(reasons, ", and ")
 }

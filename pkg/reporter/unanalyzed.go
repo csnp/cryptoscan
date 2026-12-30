@@ -67,7 +67,10 @@ func UnanalyzedNextSteps(files []scanner.UnanalyzedFile) []string {
 		steps = append(steps, manifestsStep)
 	}
 	// Only a target is listed for its name, so there is one such file.
-	if slices.ContainsFunc(files, scanner.UnanalyzedFile.IsUnscannedKind) {
+	switch {
+	case slices.ContainsFunc(files, scanner.UnanalyzedFile.IsDocumentation):
+		steps = append(steps, IncludeDocsHint)
+	case slices.ContainsFunc(files, scanner.UnanalyzedFile.IsUnscannedKind):
 		steps = append(steps, "To scan this file all the same, pass it on standard input (on Linux and macOS: cryptoscan scan /dev/stdin < FILE).")
 	}
 	if slices.ContainsFunc(files, scanner.UnanalyzedFile.IsIgnorable) {
@@ -92,8 +95,13 @@ func (r *TextReporter) leftOut(results *scanner.Results) string {
 		r.writeSkippedDependencyDirs(&b, results.SkippedDependencyDirs)
 	}
 	if results.Skipped.Files > 0 {
-		b.WriteString("\n" + r.color(colorYellow, "  "+SkippedDirectoriesSummary(results.Skipped)+"\n"))
-		b.WriteString("  " + IncludeSkippedHint + "\n")
+		r.writeLeftOut(&b, SkippedDirectoriesSummary(results.Skipped), IncludeSkippedHint)
+	}
+	if dirs := results.Skipped.Uncounted; len(dirs) > 0 {
+		r.writeLeftOut(&b, UncountedDirectoriesSummary(dirs), "")
+	}
+	if summary, hint := LeftOutByKind(results); summary != "" {
+		r.writeLeftOut(&b, summary, hint)
 	}
 	return b.String()
 }

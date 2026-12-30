@@ -35,12 +35,13 @@ func init() {
 	// Each flag is bound to the variable scan uses for it, with the same
 	// default, so the pipeline reads it unchanged.
 	cbomCmd.Flags().StringVarP(&outputFile, "output", "o", "", outputUsage)
-	cbomCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", "File patterns to include (comma-separated)")
+	cbomCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", includeUsage)
 	cbomCmd.Flags().StringVarP(&excludeGlobs, "exclude", "e", "", excludeUsage)
 	cbomCmd.Flags().StringVar(&ignorePatterns, "ignore", "", "Pattern IDs to ignore (comma-separated, e.g., \"RSA-001,CERT-*\")")
 	cbomCmd.Flags().StringVar(&ignoreCategories, "ignore-category", "", "Categories to ignore (comma-separated, e.g., \"Certificate,Library Import\")")
 	cbomCmd.Flags().StringVar(&configFile, "config", "", "Config file path (default: auto-detect .cryptoscan.yaml)")
 	cbomCmd.Flags().BoolVar(&includeSkipped, "include-skipped", false, includeSkippedUsage)
+	cbomCmd.Flags().BoolVar(&includeDocs, "include-docs", false, includeDocsUsage)
 }
 
 func runCbom(cmd *cobra.Command, args []string) error {

@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -65,7 +66,7 @@ type Config struct {
 	MinSeverity        Severity
 	MinConfidence      Confidence
 	ContextLines       int               // Source lines kept before and after each matched line in a finding's SourceContext; 0 keeps the matched line alone
-	IncludeDocs        bool              // Whether to include documentation files
+	IncludeDocs        bool              // Whether to scan documentation and to report findings in files named as documentation (default false)
 	IncludeImports     bool              // Whether to include library import findings (low-value, default false)
 	IncludeQuantumSafe bool              // Whether to include quantum-safe findings like SHA-256, AES-256 (default false)
 	IncludeNarrative   bool              // Whether to include algorithms named in prose, logs, docs and config keys (default false)
@@ -377,6 +378,22 @@ type Results struct {
 	// read as one that covered them. JSON always carries it.
 	Skipped SkippedDirectories `json:"skipped"`
 
+	// SkippedKinds counts the files the scan left out because of their kind,
+	// such as documentation, images and lock files, which it tells by the
+	// file's name. A file that the user's own patterns leave out is not
+	// counted. JSON always carries it as an array.
+	SkippedKinds []SkippedKind `json:"skippedKinds"`
+
+	// SkippedDocumentationDirs names the directories that hold documentation
+	// counted in SkippedKinds, so that a reader sees that code in them was
+	// not read. JSON always carries it as an array.
+	SkippedDocumentationDirs []DocumentationDirectory `json:"skippedDocumentationDirs"`
+
+	// DocumentationWithheld holds what is kept of the findings that Summary
+	// counts under DocumentationSuppressed, so that the command that ran can
+	// check them against a baseline. It is not part of the JSON report.
+	DocumentationWithheld []WithheldFinding `json:"-"`
+
 	// ScanRoot is the directory finding paths were walked from, or empty for
 	// a Git URL, whose finding paths are relative to the repository root. It
 	// is used to recompute the migration score and as the directory SARIF
@@ -432,22 +449,30 @@ type SkippedFile struct {
 // ".git", "node_modules" or "vendor", in name order, and Paths the
 // directories, relative to the scan root and slash-separated, in path order.
 //
-// A directory that the user's exclude patterns or the config file's
-// ignore.files also name, or that the depth limit keeps out, is not counted,
-// since Config.IncludeSkipped would not scan it either. Nor is the .git
-// directory of a URL scan's clone, which the clone made.
+// A directory that the user's exclude patterns also name, or that the depth
+// limit keeps out, is not counted, since Config.IncludeSkipped would not scan
+// it either. Nor is a file that the user's include or exclude patterns leave
+// out, a directory that holds no others, or the .git directory of a URL scan's
+// clone, which the clone made. A directory that the config file's ignore.files
+// also names is counted here, and not under ConfigReport.PathsSkipped.
 type SkippedDirectories struct {
 	Files       int      `json:"files"`
 	Directories int      `json:"directories"`
 	Rules       []string `json:"rules"`
 	Paths       []string `json:"paths"`
+
+	// Uncounted names the directories, among Paths or below one of them, that
+	// could not be listed, so that Files leaves out what they hold. JSON
+	// carries it only when there is one.
+	Uncounted []string `json:"uncounted,omitempty"`
 }
 
 // skippedDir is one directory a default rule kept out of the walk.
 type skippedDir struct {
-	path  string // relative to the scan root, slash-separated
-	rule  string
-	files int
+	path     string // relative to the scan root, slash-separated
+	rule     string
+	files    int
+	unlisted []string // itself or directories in it, as path gives them
 }
 
 // unreadManifestReason is the Reason of a dependency manifest the scanner has
@@ -496,6 +521,11 @@ type Summary struct {
 	// named in text rather than used. Reported so that the reduction is
 	// visible and recoverable with --include-narrative.
 	NarrativeSuppressed int `json:"narrativeSuppressedCount"`
+
+	// DocumentationSuppressed counts findings withheld because the path of
+	// their file names it as documentation, as api-docs/app.py does. It is what
+	// Config.IncludeDocs adds from the files that were scanned.
+	DocumentationSuppressed int `json:"documentationSuppressedCount"`
 
 	// ByEvidence counts findings by the scanner rule that decided their
 	// context (see the Evidence constants in evidence.go). It describes the
@@ -546,10 +576,17 @@ type Scanner struct {
 	// --include-narrative would add, after deduplication.
 	narrativeWithheld []Finding
 
+	// documentationWithheld holds what is kept of the findings that are not in
+	// the report because the path of their file names it as documentation.
+	documentationWithheld []WithheldFinding
+
 	// unanalyzed and skipped hold what Results.UnanalyzedFiles and
-	// Results.SkippedFiles list.
+	// Results.SkippedFiles list, kinds what Results.SkippedKinds counts, and
+	// docsDirs the documentation among them by its directory.
 	unanalyzed []UnanalyzedFile
 	skipped    []SkippedFile
+	kinds      map[string]int
+	docsDirs   map[string]int
 
 	// dependencyDirs holds the node_modules directories the walk did not
 	// enter, relative to the scan root.
@@ -772,10 +809,15 @@ func (s *Scanner) Scan() (*Results, error) {
 
 		SkippedDependencyDirs: dependencyDirs,
 		Skipped:               skippedDirs,
+		SkippedKinds:          s.skippedKinds(),
+		DocumentationWithheld: s.withheldDocumentation(cloneRoot),
+
+		SkippedDocumentationDirs: s.skippedDocumentation(),
 	}
 
 	results.Summary = s.calculateSummary()
 	results.Summary.NarrativeSuppressed = narrativeCount
+	results.Summary.DocumentationSuppressed = len(results.DocumentationWithheld)
 	results.Summary.ByEvidence = byEvidence
 	results.Summary.WithheldByEvidence = withheldByEvidence
 	results.Insights = s.generateInsights()
@@ -1071,9 +1113,14 @@ func (s *Scanner) relPath(path string) string {
 
 // analyzeFile classifies a file by its scan-relative path, so that the
 // documentation, test, vendor and generated rules see only directories inside
-// the target. The returned context keeps the real path.
+// the target. With IncludeDocs, source code in a documentation directory is
+// rated as code. The returned context keeps the real path.
 func (s *Scanner) analyzeFile(path string) *analyzer.FileContext {
-	ctx := analyzer.Analyze(s.relPath(path))
+	analyze := analyzer.Analyze
+	if s.config.IncludeDocs {
+		analyze = analyzer.AnalyzeInDocumentation
+	}
+	ctx := analyze(s.relPath(path))
 	ctx.Path = path
 	return ctx
 }
@@ -1191,42 +1238,57 @@ func (s *Scanner) shouldSkipDir(root, path, name string) error {
 }
 
 // skipDefaultDir records the directory at path, which a default rule keeps
-// out of the walk, with the number of files in it. A directory that would
-// stay out of the scan without the default rules is not recorded, since
-// --include-skipped would not scan it: one that an exclude pattern of the
-// user's or the config file's ignore.files names, and one at the depth limit.
+// out of the walk, with the number of files in it. A directory that the
+// command line keeps out as well is not recorded, since the user asked for
+// that: one at the depth limit, one that an exclude pattern names, and one in
+// which the user's patterns leave out every file. One that the config file's
+// ignore.files names is, or no part of the report would have a word of it.
 func (s *Scanner) skipDefaultDir(root, path, rel, rule string) {
-	if s.excluded(rel, true) || s.ignoredByConfigFile(rel, true) {
-		return
-	}
 	if s.config.MaxDepth > 0 && depth(root, path) >= s.config.MaxDepth {
 		return
 	}
-	files := s.countFiles(root, path)
+	files, unlisted, filtered := s.countFiles(root, path)
+	if files == 0 && len(unlisted) == 0 && filtered {
+		return
+	}
 	s.mu.Lock()
-	s.skippedDirs = append(s.skippedDirs, skippedDir{path: filepath.ToSlash(rel), rule: rule, files: files})
+	s.skippedDirs = append(s.skippedDirs, skippedDir{path: filepath.ToSlash(rel), rule: rule, files: files, unlisted: unlisted})
 	s.mu.Unlock()
 }
 
 // countFiles returns the number of files the walk would reach under dir if it
-// entered it: every entry that is not a directory, down to the depth limit.
-// The files are not opened.
-func (s *Scanner) countFiles(root, dir string) int {
-	n := 0
+// entered it: every entry that is not a directory, down to the depth limit,
+// and that the user's patterns do not leave out. filtered reports whether they
+// left out any, or dir itself. unlisted names the directories whose files are
+// not in the number because they could not be listed. The files are not opened.
+func (s *Scanner) countFiles(root, dir string) (files int, unlisted []string, filtered bool) {
+	hasPatterns := len(s.config.IncludeGlobs)+len(s.config.ExcludeGlobs) > 0
 	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
-			return nil
-		}
-		if d.IsDir() {
-			if path != dir && s.config.MaxDepth > 0 && depth(root, path) >= s.config.MaxDepth {
-				return fs.SkipDir
+			if rel, relErr := filepath.Rel(root, path); relErr == nil && !errors.Is(err, fs.ErrNotExist) {
+				unlisted = append(unlisted, filepath.ToSlash(rel))
 			}
 			return nil
 		}
-		n++
+		if d.IsDir() && path != dir && s.config.MaxDepth > 0 && depth(root, path) >= s.config.MaxDepth {
+			return fs.SkipDir
+		}
+		if hasPatterns {
+			rel, err := filepath.Rel(root, path)
+			if err == nil && (s.excluded(rel, d.IsDir()) || !d.IsDir() && !s.included(rel)) {
+				filtered = true
+				if d.IsDir() {
+					return fs.SkipDir
+				}
+				return nil
+			}
+		}
+		if !d.IsDir() {
+			files++
+		}
 		return nil
 	})
-	return n
+	return files, unlisted, filtered
 }
 
 // skippedDirectories returns what Results.Skipped reports, in an order that
@@ -1242,6 +1304,7 @@ func (s *Scanner) skippedDirectories() SkippedDirectories {
 	for _, d := range dirs {
 		out.Files += d.files
 		out.Paths = append(out.Paths, d.path)
+		out.Uncounted = append(out.Uncounted, d.unlisted...)
 		if !rules[d.rule] {
 			rules[d.rule] = true
 			out.Rules = append(out.Rules, d.rule)
@@ -1254,9 +1317,10 @@ func (s *Scanner) skippedDirectories() SkippedDirectories {
 
 // dirPattern returns an exclude pattern without a leading "./" and without a
 // "/", "/*" or "/**" ending, and reports whether it had such an ending: a
-// pattern with one names a directory and everything in it.
+// pattern with one names a directory and everything in it. On Windows, "\"
+// separates directories in a pattern too, as it does in a path.
 func dirPattern(pattern string) (string, bool) {
-	pattern = strings.TrimPrefix(pattern, "./")
+	pattern = strings.TrimPrefix(filepath.ToSlash(pattern), "./")
 	for _, suffix := range []string{"/**", "/*", "/"} {
 		if strings.HasSuffix(pattern, suffix) {
 			return strings.TrimSuffix(pattern, suffix), true
@@ -1279,13 +1343,20 @@ func (s *Scanner) excluded(rel string, isDir bool) bool {
 // defaultPattern returns the DefaultExcludes pattern that matches the file at
 // rel, a path relative to the scan root, or "" when none does. With
 // IncludeSkipped, the patterns that name a directory and everything in it are
-// not applied, since the directories they name are walked.
+// not applied, since the directories they name are walked. A pattern without a
+// "/", such as "*.lock", is compared with the file's own name: a directory
+// called x.lock was left out by the walk, unless IncludeSkipped let it in.
 func (s *Scanner) defaultPattern(rel string) string {
 	for _, pattern := range s.config.DefaultExcludes {
-		if _, namesDir := dirPattern(pattern); namesDir && s.config.IncludeSkipped {
+		name, namesDir := dirPattern(pattern)
+		if namesDir && s.config.IncludeSkipped {
 			continue
 		}
-		if matchesExclude(pattern, rel, false) {
+		file := rel
+		if !namesDir && !strings.Contains(name, "/") {
+			file = filepath.Base(rel)
+		}
+		if matchesExclude(pattern, file, false) {
 			return pattern
 		}
 	}
@@ -1322,17 +1393,19 @@ func (s *Scanner) ignoredByConfigFile(rel string, isDir bool) bool {
 //   - A pattern that starts with "./" is matched against the path from the
 //     scan root whatever else it holds, so "./setup.py" and "./vendor/*" name
 //     what is in the scan root itself.
+//   - A segment "**" stands for any number of directories, none included
+//     ("src/**/*.pb.go"). A pattern of nothing else matches everything.
 //
 // The scan root itself is never excluded, so a directory can still be scanned
-// by passing it as the target. Each "/"-separated segment is matched with
-// path.Match, where "*" does not cross a "/".
+// by passing it as the target. Every other "/"-separated segment is matched
+// with path.Match, where "*" does not cross a "/".
 func matchesExclude(pattern, rel string, isDir bool) bool {
 	rel = filepath.ToSlash(rel)
 	if rel == "" || rel == "." {
 		return false
 	}
 
-	fromRoot := strings.HasPrefix(pattern, "./")
+	fromRoot := strings.HasPrefix(filepath.ToSlash(pattern), "./")
 	pattern, dirOnly := dirPattern(pattern)
 	if pattern == "" {
 		return false
@@ -1344,6 +1417,10 @@ func matchesExclude(pattern, rel string, isDir bool) bool {
 	n := len(parts)
 	if dirOnly && !isDir {
 		n--
+	}
+
+	if elements := strings.Split(pattern, "/"); slices.Contains(elements, anyDepth) {
+		return matchesAtAnyDepth(elements, parts[:n])
 	}
 
 	byPath := fromRoot || strings.Contains(pattern, "/")
@@ -1397,13 +1474,13 @@ func (s *Scanner) unscannedKind(path string) string {
 		"packages.lock.json": true, "paket.lock": true,
 	}
 	if lockFiles[nameLower] {
-		return "lock file"
+		return lockFileKind
 	}
 
 	// Skip backup and disabled test files
 	if strings.HasSuffix(nameLower, ".bak") || strings.HasSuffix(nameLower, ".disabled") ||
 		strings.HasSuffix(nameLower, ".orig") || strings.HasSuffix(nameLower, ".old") {
-		return "backup or disabled copy"
+		return backupKind
 	}
 
 	// Skip package metadata files (contain descriptions mentioning algorithms)
@@ -1411,22 +1488,21 @@ func (s *Scanner) unscannedKind(path string) string {
 		"pkg-info": true, "metadata": true,
 	}
 	if metadataFiles[nameLower] {
-		return "package metadata"
+		return metadataKind
 	}
 
 	// Skip documentation if not explicitly included
 	if !s.config.IncludeDocs && s.analyzeFile(path).FileType == analyzer.FileTypeDocumentation {
-		return "documentation or text"
+		return documentationKind
 	}
 	return ""
 }
 
-// included reports whether an include pattern matches name, a file's name, or
-// there is no such pattern. As in matchesExclude, a pattern can be the name
-// itself.
-func (s *Scanner) included(name string) bool {
+// included reports whether an include pattern admits the file at rel, a path
+// relative to the scan root, or there is no such pattern.
+func (s *Scanner) included(rel string) bool {
 	for _, pattern := range s.config.IncludeGlobs {
-		if matched, _ := filepath.Match(pattern, name); matched || pattern == name {
+		if matchesInclude(pattern, rel) {
 			return true
 		}
 	}
@@ -1443,21 +1519,34 @@ func (s *Scanner) nameReason(target string) string {
 	if reason := minifiedNameReason(name); reason != "" {
 		return reason
 	}
-	return kindReason + "the name matches " + s.defaultPattern(name)
+	return kindReason + patternKind(s.defaultPattern(name))
 }
 
+// shouldScanFile applies the rules on names to the file at path. A file that
+// one of the scanner's own rules leaves out is counted by its kind or listed
+// as skipped, except a target, which Scan lists as not analyzed.
 func (s *Scanner) shouldScanFile(root, path string) bool {
 	name := filepath.Base(path)
-	if s.unscannedKind(path) != "" || !s.included(name) {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		rel = name
+	}
+
+	// The user's own patterns come first. What they leave out is not counted:
+	// the user asked for it.
+	if !s.included(rel) || s.excluded(rel, false) {
+		return false
+	}
+
+	if kind := s.unscannedKind(path); kind != "" {
+		s.countKind(path, kind)
 		return false
 	}
 
 	// Skip minified files (contain bundled code with coincidental matches).
-	// They can still hold cryptography, so each one is listed as skipped,
-	// except a target, which Scan lists as not analyzed. Checked after the
-	// documentation and include rules, so that a file is listed only if it
-	// would otherwise have been scanned, and before the exclude patterns,
-	// where DefaultExcludeGlobs matches *.min.js and *.min.css as well.
+	// They can still hold cryptography, so each one is listed by its path.
+	// Checked before the default patterns, where DefaultExcludeGlobs matches
+	// *.min.js and *.min.css as well.
 	if reason := minifiedNameReason(name); reason != "" {
 		if !s.isTarget(path) {
 			s.skip(path, reason)
@@ -1465,12 +1554,8 @@ func (s *Scanner) shouldScanFile(root, path string) bool {
 		return false
 	}
 
-	// Check exclude patterns
-	rel, err := filepath.Rel(root, path)
-	if err != nil {
-		rel = name
-	}
-	if s.excluded(rel, false) || s.defaultPattern(rel) != "" {
+	if pattern := s.defaultPattern(rel); pattern != "" {
+		s.countKind(path, patternKind(pattern))
 		return false
 	}
 
@@ -1635,6 +1720,7 @@ func (s *Scanner) scanFile(path string) error {
 			code = withoutComments(line, language)
 		}
 
+		var withheld []Finding // because of the path of the file
 		for _, m := range matches {
 			// Apply confidence filter
 			if !s.meetsConfidenceThreshold(m.Confidence) {
@@ -1676,6 +1762,7 @@ func (s *Scanner) scanFile(path string) error {
 			// over a narrative one at the same location.
 			m.EvidenceKind, m.Narrative = s.evidenceKind(m, line, fileCtx)
 			withheldAsNarrative := m.Narrative && !s.config.IncludeNarrative
+			withheldAsDocs := s.namedAsDocumentation(m)
 
 			// Configuration-file rules run after the command-line filters, so
 			// a match is held for counting only if the report would otherwise
@@ -1683,10 +1770,19 @@ func (s *Scanner) scanFile(path string) error {
 			// without being counted under either heading, as it was when the
 			// file's rules were merged into the command-line ones.
 			if rule, ok := s.configRuleFor(m); ok {
-				if !withheldAsNarrative {
+				if !withheldAsNarrative && !withheldAsDocs {
 					s.mu.Lock()
 					s.configWithheld[rule] = append(s.configWithheld[rule], m)
 					s.mu.Unlock()
+				}
+				continue
+			}
+
+			// In the same way, a match that --include-docs alone would not
+			// bring back is not counted.
+			if withheldAsDocs {
+				if !withheldAsNarrative {
+					withheld = append(withheld, m)
 				}
 				continue
 			}
@@ -1707,6 +1803,7 @@ func (s *Scanner) scanFile(path string) error {
 				s.config.OnFinding(m)
 			}
 		}
+		s.withhold(withheld)
 
 		// Keep last 5 lines for context
 		prevLines = append(prevLines, line)
@@ -2098,8 +2195,7 @@ func countByEvidence(scanned, reported []Finding) (byKind, withheld map[string]i
 // Returns false if the finding should be suppressed based on config.
 func (s *Scanner) shouldIncludeFinding(f types.Finding) bool {
 	// A trust finding is a decoded certificate whose key is listed, not an
-	// expression match that may be noise, so no filter below applies to it:
-	// a listed key in a documentation directory is still a listed key.
+	// expression match that may be noise, so no filter below applies to it.
 	if f.IsTrust() {
 		return true
 	}
@@ -2121,14 +2217,6 @@ func (s *Scanner) shouldIncludeFinding(f types.Finding) bool {
 		if f.Algorithm == "AES" && f.Quantum == types.QuantumPartial && f.Severity <= types.SeverityInfo {
 			return false
 		}
-	}
-
-	// Skip findings in files whose names indicate API docs or documentation
-	fileLower := strings.ToLower(s.relPath(f.File))
-	if strings.Contains(fileLower, "-documentation") || strings.Contains(fileLower, "-docs") ||
-		strings.Contains(fileLower, "_documentation") || strings.Contains(fileLower, "_docs") ||
-		strings.Contains(fileLower, "/docs/") || strings.Contains(fileLower, "/documentation/") {
-		return false
 	}
 
 	return true

@@ -41,6 +41,7 @@ var (
 	includeQuantumSafe bool
 	includeNarrative   bool
 	includeSkipped     bool
+	includeDocs        bool
 	verbose            bool
 
 	// CI/CD flexibility flags
@@ -68,7 +69,7 @@ const outputUsage = "Output file (default: stdout). A report written inside the 
 
 // excludeUsage is the --exclude help of every command that scans. They share
 // the flag's variable and the code that reads it, so its rules are the same.
-const excludeUsage = "File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*)"
+const excludeUsage = "File and directory patterns to exclude (comma-separated): a pattern without / matches a name at any depth (vendor, *_test.go), a pattern ending in /* or /** skips that directory and everything in it (vendor/*), and any other pattern, or one that starts with ./, is matched against the path from the scan root (src/*.pb.go, ./setup.py, ./vendor/*). In place of a directory, ** stands for any number of directories, including none (src/**/*.pb.go)"
 
 // includeSkippedUsage is the --include-skipped help of every command that
 // scans, so that the flag reads the same wherever the report suggests it.
@@ -153,7 +154,7 @@ Examples:
 func init() {
 	scanCmd.Flags().StringVarP(&outputFormat, "format", "f", "text", "Output format: "+strings.Join(formatNames, ", "))
 	scanCmd.Flags().StringVarP(&outputFile, "output", "o", "", outputUsage)
-	scanCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", "File patterns to include (comma-separated)")
+	scanCmd.Flags().StringVarP(&includeGlobs, "include", "i", "", includeUsage)
 	scanCmd.Flags().StringVarP(&excludeGlobs, "exclude", "e", "", excludeUsage)
 	scanCmd.Flags().IntVarP(&maxDepth, "max-depth", "d", 0, "Maximum directory depth (0 = unlimited): 1 scans only the files directly in the target, 2 adds the files in its subdirectories, and so on")
 	scanCmd.Flags().BoolVarP(&showProgress, "progress", "p", false, "Show scan progress: the number of files scanned so far, updated in place (text output on a terminal)")
@@ -167,6 +168,7 @@ func init() {
 	scanCmd.Flags().BoolVar(&includeQuantumSafe, "include-quantum-safe", false, "Include the SHA-2 and AES findings left out by default, which the report classes as PARTIAL")
 	scanCmd.Flags().BoolVar(&includeNarrative, "include-narrative", false, "Include algorithms named in prose, log messages, documentation and config keys")
 	scanCmd.Flags().BoolVar(&includeSkipped, "include-skipped", false, includeSkippedUsage)
+	scanCmd.Flags().BoolVar(&includeDocs, "include-docs", false, includeDocsUsage)
 	scanCmd.Flags().BoolVarP(&verbose, "verbose", "v", false, "Show all findings including imports, the SHA-2 and AES findings left out by default, and narrative mentions")
 
 	// CI/CD flexibility flags
@@ -437,6 +439,7 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 		// --include-skipped can walk them.
 		DefaultExcludes: scanner.DefaultExcludeGlobs,
 		IncludeSkipped:  includeSkipped,
+		IncludeDocs:     includeDocs,
 		Stdout:          stdoutFile,
 	}
 
@@ -588,6 +591,7 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 		}
 		// Recalculate summary and migration score after filtering
 		results.Summary = calculateSummary(results.Findings)
+		results.Summary.DocumentationSuppressed = countWithheldDocumentation(before, results, baseline)
 		results.MigrationScore = analyzer.CalculateMigrationScoreForRoot(results.Findings, results.ScanRoot)
 	}
 
@@ -605,6 +609,9 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 			target:   shownTarget,
 		}
 		tally.trust, tally.firstTrust = trustTally(results.Findings)
+		if len(results.UnanalyzedFiles) > 0 {
+			tally.unanalyzed = reporter.UnanalyzedCount(results.UnanalyzedFiles)
+		}
 		printScanningFooter(tally, duration, !noColor)
 	}
 
@@ -673,10 +680,12 @@ func scanPipeline(cmd *cobra.Command, target string, opts pipelineOptions) (*sca
 	if outputFile != "" {
 		onScreen = ""
 	}
+	writeNothingScannedNotice(os.Stderr, onScreen, results)
 	writeUnanalyzedNotice(os.Stderr, onScreen, results.UnanalyzedFiles)
 	writeSkippedNotice(os.Stderr, onScreen, results.SkippedFiles)
 	writeSkippedDependencyNotice(os.Stderr, onScreen, results.SkippedDependencyDirs)
 	writeSkippedDirectoriesNotice(os.Stderr, onScreen, results.Skipped)
+	writeLeftOutByNameNotice(os.Stderr, onScreen, results)
 	replaced.writeNote(os.Stderr, results.ScanRoot, cfg.Target)
 	if opts.gate {
 		writeConfigRemovedNotice(os.Stderr, results, opts.gateThreshold())
@@ -905,14 +914,20 @@ func writeSkippedDependencyNotice(w io.Writer, format string, dirs []string) {
 }
 
 // writeSkippedDirectoriesNotice says how many files the directories the
-// default rules left out hold, for the same formats as writeUnanalyzedNotice.
-// The text report and the pqc text view say it themselves, and the JSON
-// report carries the counts as well, under skipped.
+// default rules left out hold, and names those whose files could not be
+// counted, for the same formats as writeUnanalyzedNotice. The text report and
+// the pqc text view say it themselves, and the JSON report carries the counts
+// as well, under skipped.
 func writeSkippedDirectoriesNotice(w io.Writer, format string, skipped scanner.SkippedDirectories) {
-	if format == "text" || skipped.Files == 0 {
+	if format == "text" {
 		return
 	}
-	fmt.Fprintf(w, "cryptoscan: %s %s\n", reporter.SkippedDirectoriesSummary(skipped), reporter.IncludeSkippedHint)
+	if skipped.Files > 0 {
+		fmt.Fprintf(w, "cryptoscan: %s %s\n", reporter.SkippedDirectoriesSummary(skipped), reporter.IncludeSkippedHint)
+	}
+	if len(skipped.Uncounted) > 0 {
+		fmt.Fprintf(w, "cryptoscan: %s\n", reporter.UncountedDirectoriesSummary(skipped.Uncounted))
+	}
 }
 
 func printBanner() {
@@ -1033,6 +1048,8 @@ type streamTally struct {
 	files    int    // files scanned
 	target   string // the scan target as given, named when no file was scanned
 
+	unanalyzed string // what could not be analyzed, in reporter.UnanalyzedCount's words, or ""
+
 	trust      int    // trust findings the report counts
 	firstTrust string // file and line of the first, which the report prints as Finding #1
 }
@@ -1066,20 +1083,29 @@ func printScanningFooter(tally streamTally, duration time.Duration, useColor boo
 		tally.files, plural(tally.files, "file", "files"),
 		duration.Round(time.Millisecond))
 
+	// The line gets a check mark only when files were scanned and nothing is
+	// listed as not analyzed.
 	fmt.Println()
+	complete := "Scan complete"
+	if tally.unanalyzed != "" {
+		complete += ", but " + tally.unanalyzed
+	}
 	switch {
-	case tally.files == 0:
-		// A scan that read no files checked nothing, so it gets no check mark
-		// and says so in the words the text report uses.
+	case useColor && tally.unanalyzed != "":
+		fmt.Printf("%s%s  ! %s%s: %s\n", colorYellow, colorBold, complete, colorReset, counts)
+	case useColor && tally.files > 0:
+		fmt.Printf("%s%s  \u2713 %s%s: %s\n", colorGreen, colorBold, complete, colorReset, counts)
+	default:
+		fmt.Printf("  %s: %s\n", complete, counts)
+	}
+	if tally.files == 0 {
+		// A scan that read no files checked nothing, and says so in the words
+		// the text report uses.
 		nothing := reporter.NothingScanned(tally.target)
 		if useColor {
 			nothing = colorYellow + nothing + colorReset
 		}
-		fmt.Printf("  Scan complete: %s\n  %s\n", counts, nothing)
-	case useColor:
-		fmt.Printf("%s%s  \u2713 Scan complete%s: %s\n", colorGreen, colorBold, colorReset, counts)
-	default:
-		fmt.Printf("  Scan complete: %s\n", counts)
+		fmt.Printf("  %s\n", nothing)
 	}
 
 	// The text report prints trust findings first, below the summary, and

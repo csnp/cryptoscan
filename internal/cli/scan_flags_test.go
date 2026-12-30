@@ -206,6 +206,9 @@ func TestScanFlagsEachChangeTheOutput(t *testing.T) {
 		"include-skipped": {with: []string{"--include-skipped"}, setup: func(t *testing.T, dir, _ string) {
 			writeFixtureFile(t, filepath.Join(dir, "examples", "keys.py"), "key = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n")
 		}},
+		"include-docs": {with: []string{"--include-docs"}, setup: func(t *testing.T, dir, _ string) {
+			writeFixtureFile(t, filepath.Join(dir, "docs", "keys.py"), "key = rsa.generate_private_key(public_exponent=65537, key_size=2048)\n")
+		}},
 		"baseline": {with: []string{"--baseline", "{scratch}/baseline.json"}, setup: func(t *testing.T, dir, scratch string) {
 			runScanWith(t, dir, "--stream=false", "--format", "json", "--output", filepath.Join(scratch, "baseline.json"))
 		}},
@@ -312,10 +315,10 @@ func TestScanRejectsUnknownGroupBy(t *testing.T) {
 	}
 }
 
-// TestScanReadsOptionValuesInAnyLetterCase: the check on these options accepts
+// TestScanReadsOptionsInAnyLetterCase: the check on these options accepts
 // a value in any letter case, so the scan must act on it in any letter case
 // too. --group-by FILE once passed the check and grouped nothing.
-func TestScanReadsOptionValuesInAnyLetterCase(t *testing.T) {
+func TestScanReadsOptionsInAnyLetterCase(t *testing.T) {
 	tests := []struct{ flag, value string }{
 		{"--format", "json"},
 		{"--min-severity", "high"},
@@ -391,10 +394,10 @@ func TestConfigFormatIsReadInAnyLetterCase(t *testing.T) {
 	}
 }
 
-// TestScanContextHelpNamesTheFormatsItChanges: --context sets how many source
+// TestScanContextHelpNamesItsFormats: --context sets how many source
 // lines the text and JSON reports carry with a finding. The other formats
 // carry none, so the help names the two that the flag changes.
-func TestScanContextHelpNamesTheFormatsItChanges(t *testing.T) {
+func TestScanContextHelpNamesItsFormats(t *testing.T) {
 	usage := scanCmd.Flags().Lookup("context").Usage
 	for _, format := range formatNames {
 		t.Run(format, func(t *testing.T) {
@@ -418,7 +421,7 @@ func TestScanContextHelpNamesTheFormatsItChanges(t *testing.T) {
 	}
 }
 
-func TestScanRejectsNegativeMaxDepthAndContext(t *testing.T) {
+func TestScanRejectsNegativeDepthAndContext(t *testing.T) {
 	tests := []struct {
 		args []string
 		want string

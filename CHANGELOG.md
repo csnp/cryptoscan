@@ -405,6 +405,17 @@ All notable changes to CryptoScan are recorded here. This project follows
 
 ### Fixed
 
+- **Source code whose file name starts like a document's is scanned.** A name
+  that starts with `readme`, `changelog`, `contributing` or `license` made a
+  file documentation, so `license_check.go` and `readme_generator.py` were left
+  out of every scan. A file in a programming language is now scanned whatever
+  its name starts with, and so is a program without an ending, such as
+  `license-checker`. `LICENSE`, `LICENSE.txt` and `README` stay documentation,
+  and so does a template of a `.md`, `.markdown`, `.rst` or `.txt` file, such as
+  `README.md.erb`. Upgrading: findings in such a source file are new to the
+  report, and a HIGH or CRITICAL one fails `gate`. A translated document whose
+  language code is also an ending of source files, such as `README.cs` or
+  `README.pl`, is scanned as source too; `--exclude` leaves it out.
 - **Source piped to a scan is read from its first byte.** When the target is a
   pipe, as in `git show HEAD:server.crt | cryptoscan gate /dev/stdin`,
   releases 1.0.0 to 1.5.0 lose the first eight bytes it holds to the check for

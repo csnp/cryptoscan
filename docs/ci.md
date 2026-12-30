@@ -65,7 +65,7 @@ these runs exit 1. So does a file that CryptoScan leaves out for its name:
 
 | Kind | Names |
 |------|-------|
-| Documentation and text | `.md`, `.markdown` and `.rst` files, `.txt` files other than `requirements.txt`, and a project's own pages such as `README`, `CHANGELOG`, `CONTRIBUTING` and `LICENSE` |
+| Documentation and text | `.md`, `.markdown` and `.rst` files, `.txt` files other than `requirements.txt`, and files whose name starts with `README`, `CHANGELOG`, `CONTRIBUTING` or `LICENSE`, in any letter case, such as `LICENSE-MIT` or `changelog.yaml`; source code is read all the same, such as `license_check.py`, and so is a program without an ending, such as `license-checker` |
 | Lock files | `*.lock`, `package-lock.json`, `packages.lock.json` and `pnpm-lock.yaml` |
 | Minified code and source maps | `*.min.js`, `*-min.js`, `*.min.css`, `*-min.css` and `*.map` |
 | Backup copies | `*.bak`, `*.orig`, `*.old` and `*.disabled` |

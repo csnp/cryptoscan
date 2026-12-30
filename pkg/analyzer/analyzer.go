@@ -178,8 +178,10 @@ func detectFileType(path, name, ext string, lang Language) FileType {
 			return FileTypeDocumentation
 		}
 	}
-	if strings.HasPrefix(nameLower, "readme") || strings.HasPrefix(nameLower, "changelog") ||
-		strings.HasPrefix(nameLower, "contributing") || strings.HasPrefix(nameLower, "license") {
+	// license_check.go is source, whatever its name starts with.
+	if !isSource(nameLower, lang) && !isCommand(name) &&
+		(strings.HasPrefix(nameLower, "readme") || strings.HasPrefix(nameLower, "changelog") ||
+			strings.HasPrefix(nameLower, "contributing") || strings.HasPrefix(nameLower, "license")) {
 		return FileTypeDocumentation
 	}
 

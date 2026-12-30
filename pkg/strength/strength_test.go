@@ -61,10 +61,16 @@ func TestParameterSetIsReadFromTheLine(t *testing.T) {
 		{"AES", "AES-256", `key: AES-256, 12 byte nonce`, "AES-256"},
 		{"SLH-DSA", "SLH_DSA", `SLH_DSA_SHA2_256_PREHASH_SHA2_128S`, ""},
 
+		// What follows the last s or f must not be a letter or a digit
+		{"SLH-DSA", "SLH-DSA", `SLH-DSA-SHA2-256-signature`, ""},
+		{"SLH-DSA", "SLH-DSA", `SLH-DSA-SHA2-256fast`, ""},
+		{"SLH-DSA", "SLH-DSA", `SLH-DSA-SHA2-256s-signature`, "SLH-DSA-SHA2-256s"},
+
 		// The names of the submissions are not sets of the standards
 		{"ML-KEM", "Kyber768", `kem = "Kyber768"`, ""},
 		{"ML-KEM", "Kyber768", `kem = "Kyber768"  # later ML-KEM-1024`, ""},
 		{"ML-DSA", "Dilithium3", `sig = "Dilithium3"  # later ML-DSA-65`, ""},
+		{"ML-KEM", `f("Kyber768", "ML-KEM`, `f("Kyber768", "ML-KEM-1024")`, ""},
 		{"FN-DSA", "falcon512", `import falcon512`, ""},
 	}
 	for _, tt := range tests {

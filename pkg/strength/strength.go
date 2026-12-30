@@ -146,10 +146,11 @@ func number(groups []string) string { return groups[1] }
 // does not say which is used.
 //
 // It is also empty when match does not name the algorithm as its standard
-// does. A pattern reports Kyber as ML-KEM, and Kyber768 is not ML-KEM-768.
+// does, or names the submission beside it. A pattern reports Kyber as ML-KEM,
+// and Kyber768 is not ML-KEM-768.
 func ParameterSet(algorithm, match, line string) string {
 	fam, ok := families[algorithm]
-	if !ok || !fam.name.MatchString(match) {
+	if !ok || !fam.name.MatchString(match) || submission.MatchString(match) {
 		return ""
 	}
 	found := ""
@@ -164,6 +165,10 @@ func ParameterSet(algorithm, match, line string) string {
 	}
 	return found
 }
+
+// submission matches the names under which the algorithms were submitted to
+// NIST, before they had the names families is keyed on.
+var submission = regexp.MustCompile(`(?i)kyber|dilithium|sphincs|falcon`)
 
 // setsIn returns the names line may have for sets of the family, in order:
 // each number that follows the algorithm's name, and each that continues a

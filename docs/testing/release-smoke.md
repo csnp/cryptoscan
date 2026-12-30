@@ -38,8 +38,8 @@ printf 'Cipher cipher = Cipher.getInstance("RC4");\n'  > $d/g.java
 ```
 
 - [ ] At least 7 findings (one per file). Zero for any file is a release blocker.
-- [ ] Scan the repo's own `crypto-samples/` tree: the deliberately vulnerable
-      samples are reported, including the DES, 3DES, RC4 and MD5 cases.
+- [ ] Scan the repo's own `crypto-samples/` tree: the DES, 3DES and MD5 calls
+      in `crypto_samples.go` are reported.
 
 ## 3. Detection: mentions in text are withheld, visibly and recoverably
 

@@ -158,6 +158,11 @@ All notable changes to CryptoScan are recorded here. This project follows
   `--category`, `--quantum` or `--format` value is rejected with the accepted
   values, and a search that matches nothing says so and exits 0.
 
+- **Every file of a release has an attestation.** It is a signed record of the
+  workflow, the tag and the commit that built the file, and
+  `gh attestation verify` checks it. The README shows the command under
+  "Download a binary". Releases up to 1.5.0 have no attestation.
+
 ### Changed
 
 - **JSON findings no longer carry `securityLevel.quantumSecurityBits`.** It was
@@ -169,6 +174,10 @@ All notable changes to CryptoScan are recorded here. This project follows
   neither has no `securityLevel`. Upgrading: a filter on these numbers can find
   nothing and gives no error. Filter on `severity` or `quantumRisk` instead,
   which every finding has.
+- **Release binaries are built with Go 1.26.12, where 1.5.0 used Go 1.21.** They
+  hold no path of the machine that built them, and the date that
+  `cryptoscan version` prints is the date of the commit, not of the build.
+- **The notes on a release page are the version's section of this file.**
 - **With `--fail-on`, and under `gate`, a config file found without
   `--config` can no longer pass the run by removing findings or raising the threshold.**
   A `.cryptoscan.yaml` found in the scan target, or in a directory above it,

@@ -6,17 +6,15 @@ version: 2
 
 project_name: cryptoscan
 
-before:
-  hooks:
-    - go mod tidy
-    - go generate ./...
-
 builds:
   - id: cryptoscan
     main: ./cmd/cryptoscan
     binary: cryptoscan
     env:
       - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    mod_timestamp: '{{ .CommitTimestamp }}'
     goos:
       - linux
       - darwin
@@ -28,7 +26,7 @@ builds:
       - -s -w
       - -X main.version={{.Version}}
       - -X main.commit={{.ShortCommit}}
-      - -X main.date={{.Date}}
+      - -X main.date={{.CommitDate}}
 
 archives:
   - id: default
@@ -39,8 +37,12 @@ archives:
       - goos: windows
         formats: [zip]
     files:
-      - LICENSE
-      - README.md
+      - src: LICENSE
+        info:
+          mtime: '{{ .CommitDate }}'
+      - src: README.md
+        info:
+          mtime: '{{ .CommitDate }}'
 
 checksum:
   name_template: 'checksums.txt'
@@ -49,62 +51,19 @@ checksum:
 snapshot:
   version_template: "{{ incpatch .Version }}-next"
 
+# The release workflow takes the notes from CHANGELOG.md and creates the release.
 changelog:
-  sort: asc
-  use: github
-  filters:
-    exclude:
-      - '^docs:'
-      - '^test:'
-      - '^ci:'
-      - '^chore:'
-      - Merge pull request
-      - Merge branch
-  groups:
-    - title: Features
-      regexp: '^.*?feat(\([[:word:]]+\))??!?:.+$'
-      order: 0
-    - title: Bug Fixes
-      regexp: '^.*?fix(\([[:word:]]+\))??!?:.+$'
-      order: 1
-    - title: Security
-      regexp: '^.*?sec(\([[:word:]]+\))??!?:.+$'
-      order: 2
-    - title: Others
-      order: 999
+  disable: true
 
+# The formula's download address is made from these two names.
 release:
   github:
     owner: csnp
     name: cryptoscan
-  draft: false
-  prerelease: auto
-  mode: replace
-  header: |
-    ## CryptoScan {{ .Tag }}
-
-    **Cryptographic discovery tool for the post-quantum era**
-
-    Part of the [QRAMM Toolkit](https://qramm.org) by [CSNP](https://csnp.org)
-  footer: |
-    ---
-
-    ### Quick Install
-
-    ```bash
-    # Using Go
-    go install github.com/csnp/cryptoscan/cmd/cryptoscan@{{ .Tag }}
-
-    # Or download binary from assets below
-    ```
-
-    ### Checksums
-
-    Verify your download with the checksums.txt file.
 
 # This is a formula, not a cask. Homebrew quarantines the download of a cask,
 # and macOS does not start a quarantined binary that is not notarized, which
-# the release binaries are not. GoReleaser 2.17.1 reports this key as
+# the release binaries are not. GoReleaser 2.20.7 reports this key as
 # deprecated and still writes the formula.
 # TestReleaseDefinesTheHomebrewFormula in cmd/cryptoscan fails on a cask.
 brews:
@@ -112,10 +71,8 @@ brews:
     repository:
       owner: csnp
       name: homebrew-tap
-      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    # The formula is not uploaded while this is true. The change that passes
-    # HOMEBREW_TAP_TOKEN to the release job sets it to auto and removes this
-    # comment.
+    # The formula goes to the tap by pull request, so no job needs a token
+    # that can write there.
     skip_upload: true
     directory: Formula
     homepage: https://qramm.org
@@ -138,6 +95,7 @@ nfpms:
       - deb
       - rpm
     bindir: /usr/bin
+    mtime: '{{ .CommitDate }}'
 
 announce:
   skip: "true"

@@ -126,7 +126,12 @@ var notOurs = map[string]string{
 	"ci":              "another scanner, in the release walk",
 	"clean":           "the release tool, in the release walk",
 	"no-descriptions": "completion, which cobra adds",
+	"ref":             "the GitHub CLI",
+	"repo":            "the GitHub CLI",
+	"signer-workflow": "the GitHub CLI",
 	"snapshot":        "the release tool, in the release walk",
+	"source-digest":   "the GitHub CLI",
+	"source-ref":      "the GitHub CLI",
 }
 
 // Every flag in the README and the documents exists on the command that its

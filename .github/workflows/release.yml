@@ -1,0 +1,152 @@
+name: Release
+
+# A tag such as v1.2.3 builds and publishes that version. A run started by hand
+# is a trial: it makes the same build and publishes nothing.
+# cmd/cryptoscan/release_workflow_test.go holds the jobs, their rights, the order
+# of their steps and the checks that stop a release. Of publish it holds every
+# line, so a change there needs the same change in the test.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # The tests run on a machine of their own, so that nothing they do reaches the
+  # files that are built.
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - run: go mod tidy -diff
+      - run: go vet ./...
+      - run: go test -timeout 20m ./...
+
+  build:
+    needs: check
+    runs-on: ubuntu-24.04
+    env:
+      GORELEASER_VERSION: 2.20.7
+      GORELEASER_SHA256: 64e922d54505a8ac65e01b8d494833092c28310c49f4601a41a9d5bc7cda8553
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: '1.26.12'
+          cache: false
+      - name: Check that go install can serve the tag
+        if: github.event_name == 'push'
+        run: |
+          if ! [[ $GITHUB_REF_NAME =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "::error::tag $GITHUB_REF_NAME is not a version such as v1.2.3"; exit 1
+          fi
+          major=${GITHUB_REF_NAME%%.*}
+          want=github.com/csnp/cryptoscan
+          case $major in v0|v1) ;; *) want=$want/$major ;; esac
+          have=$(go list -m)
+          if [ "$have" != "$want" ]; then
+            echo "::error::tag $GITHUB_REF_NAME needs the module path $want, and go.mod says $have"; exit 1
+          fi
+      - name: Take the release notes from the change log
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p "$RUNNER_TEMP/release/assets"
+          notes=$RUNNER_TEMP/release/notes.md
+          page=https://github.com/csnp/cryptoscan/blob/$GITHUB_REF_NAME
+          awk -v head="## [${GITHUB_REF_NAME#v}] - " -v docs="]($page/docs/" '
+            /^## / {
+              p = index($0, head) == 1 && substr($0, length(head) + 1) ~ /^20[0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/
+              next
+            }
+            p { gsub(/\]\(docs\//, docs); print }' CHANGELOG.md > "$notes"
+          if ! grep -q '[^[:space:]]' "$notes"; then
+            echo "::error file=CHANGELOG.md::no dated section for ${GITHUB_REF_NAME#v}"; exit 1
+          fi
+          printf '\n---\n\n[How to check a download](%s/README.md#download-a-binary)\n' "$page" >> "$notes"
+      - name: Build the archives and packages
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSLO "https://github.com/goreleaser/goreleaser/releases/download/v$GORELEASER_VERSION/goreleaser_Linux_x86_64.tar.gz"
+          echo "$GORELEASER_SHA256  goreleaser_Linux_x86_64.tar.gz" | sha256sum --strict -c -
+          tar -xzf goreleaser_Linux_x86_64.tar.gz goreleaser
+          cd "$GITHUB_WORKSPACE"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            export GORELEASER_CURRENT_TAG=$GITHUB_REF_NAME
+            set -- --skip=publish
+          else
+            set -- --snapshot
+          fi
+          "$RUNNER_TEMP/goreleaser" release --clean "$@"
+      - name: Check that each binary holds the tagged commit unchanged
+        run: |
+          git diff --exit-code "$GITHUB_SHA"
+          n=0
+          for b in dist/cryptoscan_*/cryptoscan*; do
+            go version -m "$b" > "$RUNNER_TEMP/info"
+            if ! grep -qF "vcs.revision=$GITHUB_SHA" "$RUNNER_TEMP/info" || ! grep -qF "vcs.modified=false" "$RUNNER_TEMP/info"; then
+              echo "::error::$b was not built from $GITHUB_SHA unchanged"; exit 1
+            fi
+            n=$((n + 1))
+          done
+          if [ "$n" -ne 6 ]; then echo "::error::$n binaries were built, and a release has 6"; exit 1; fi
+      - name: Collect the files
+        if: github.event_name == 'push'
+        run: cp dist/*.tar.gz dist/*.zip dist/*.deb dist/*.rpm dist/checksums.txt "$RUNNER_TEMP/release/assets/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push'
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+
+  # The one job that can write. It runs no code of this repository.
+  publish:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: release
+      - name: Check the files against their checksums
+        run: |
+          test -s release/notes.md
+          cd release/assets
+          sha256sum --strict -c checksums.txt
+          test "$(find . -type f | wc -l)" -eq "$(($(wc -l < checksums.txt) + 1))"
+      - name: Check that the tag has not moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          now=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
+          if [ "$now" != "$GITHUB_SHA" ]; then
+            echo "::error::$GITHUB_REF_NAME now points at $now, and these files come from $GITHUB_SHA"; exit 1
+          fi
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: release/assets/*
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          now=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF" --jq .sha)
+          if [ "$now" != "$GITHUB_SHA" ]; then echo "::error::$GITHUB_REF_NAME moved to $now"; exit 1; fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release/notes.md release/assets/*

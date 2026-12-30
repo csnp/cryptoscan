@@ -958,29 +958,30 @@ All notable changes to CryptoScan are recorded here. This project follows
   `crypto-samples` from the same build print it identically. Six text
   reports of `crypto-samples` run with `--stream=false` are identical apart
   from their Time, Duration and Speed lines.
-- **Four `scan` flags that were parsed and ignored now work or are gone.**
+- **`scan` flags that were parsed and ignored now work, or say that they have
+  no effect.**
   Their help text said so, and a flag that parses and does nothing is a dead
   end in the one place meant to unblock the user. `--max-depth` limits the
   walk: `--max-depth 1` scans only the files directly in the target, `2` adds
   the files in its subdirectories, and so on. `--context` sets how many
   source lines a finding keeps before and after its match, in the text report
   and in `sourceContext` of the JSON report; the default is still 3, and
-  `--context 0` keeps the matched line alone. `--group-by` accepts `file`,
-  the one value it implements; `severity`, `category` and `quantum` are
-  rejected with `unknown --group-by "severity" (valid: file)` before anything
-  is scanned.
-  `--git-history` is removed: passing it fails with `unknown flag:
-  --git-history` instead of scanning the working tree as if the history had
-  been asked for. `--progress` was parsed and ignored as well, with no note
+  `--context 0` keeps the matched line alone. `--group-by` groups by `file`.
+  The values `severity`, `category` and `quantum` still run the same scan as
+  before, and one line on standard error says that they have no effect. So
+  does `--git-history`: the scan reads the working tree. Neither is in the
+  help any more. `--group-by` rejects any other value before anything is
+  scanned. `--progress` was parsed and ignored as well, with no note
   in its help: the progress line appeared on a terminal after every 50 files
   whether or not the flag was given. It is now printed only with `-p` or
   `--progress`, for text output on a terminal, at the first file scanned and
   then every 50 files. A negative `--max-depth` or `--context` is rejected.
-  A test scans a small tree with and without each flag and fails when the
-  report, exit code and error are the same, so a flag cannot be listed
-  without an effect. In the `scanner` package, `Config` gains `ContextLines`
-  and loses `ScanGitHistory`, which nothing read; a `Config` built without
-  `ContextLines` keeps only the matched line.
+  A test scans a small tree with and without each flag in the help and fails
+  when the report, exit code and error are the same, so a flag cannot be
+  listed without an effect. In the `scanner` package, `Config` gains
+  `ContextLines`, and `ScanGitHistory`, which nothing reads, is marked
+  deprecated; a `Config` built without `ContextLines` keeps only the matched
+  line.
 - **The `pqc` text view names the files the scan did not read.** In 1.5.0 it
   said nothing of files that could not be analyzed, files skipped as minified or
   `node_modules` directories. It now lists them as the scan report does.

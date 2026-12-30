@@ -168,11 +168,12 @@ func TestDocumentsNameFlagsThatExist(t *testing.T) {
 // notFromGate holds the texts that name a flag gate does not have and that
 // gate does not print, with the reason it does not.
 var notFromGate = map[string]string{
-	"Check that the folder for --output exists and that you can write to it.": "printed when --output was given",
-	"--max-depth must be 0 (unlimited) or a positive number, not %d":          "printed for a value of --max-depth",
-	"--context must be 0 or a positive number, not %d":                        "printed for a value of --context",
-	"unknown --category %q (valid: %s)":                                       "printed by patterns",
-	"unknown --quantum %q (valid: %s)":                                        "printed by patterns",
+	"Check that the folder for --output exists and that you can write to it.":  "printed when --output was given",
+	"--max-depth must be 0 (unlimited) or a positive number, not %d":           "printed for a value of --max-depth",
+	"--context must be 0 or a positive number, not %d":                         "printed for a value of --context",
+	"cryptoscan: --group-by %s has no effect. The value that has one is %s.\n": "printed for a value of --group-by",
+	"unknown --category %q (valid: %s)":                                        "printed by patterns",
+	"unknown --quantum %q (valid: %s)":                                         "printed by patterns",
 }
 
 // gate prints the reports, notices and errors of a scan, and a next step with

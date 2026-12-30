@@ -73,6 +73,13 @@ type Config struct {
 	OnFinding          func(Finding)     // Callback when a finding is discovered (for streaming output)
 	OnFileScanned      func(path string) // Callback when a file is scanned (for progress)
 
+	// ScanGitHistory has no effect. A scan reads the working tree, not the Git
+	// history.
+	//
+	// Deprecated: nothing reads this field. It is here so that code written
+	// for 1.5.0 still compiles.
+	ScanGitHistory bool
+
 	// CI/CD flexibility options
 	IgnoreIDs        []string // Pattern IDs to ignore (e.g., "RSA-001", "CERT-SELFSIGNED-001")
 	IgnoreCategories []string // Categories to ignore (e.g., "Certificate", "Library Import")

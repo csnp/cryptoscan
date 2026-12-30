@@ -180,17 +180,24 @@ func TestFindConfigFileNotFound(t *testing.T) {
 	}
 }
 
-func TestFindConfigFileYml(t *testing.T) {
-	tmpDir := t.TempDir()
-
-	// Create .yml variant
-	configPath := filepath.Join(tmpDir, ".cryptoscan.yml")
-	if err := os.WriteFile(configPath, []byte("failOn: high\n"), 0644); err != nil {
-		t.Fatalf("Failed to write config: %v", err)
-	}
-
-	found := FindConfigFile(tmpDir)
-	if found != configPath {
-		t.Errorf("FindConfigFile(%q) = %q, want %q", tmpDir, found, configPath)
+// Each of the four names is found, in the folder and from a folder below it.
+func TestFindConfigFileKnowsEachName(t *testing.T) {
+	for _, name := range []string{".cryptoscan.yaml", ".cryptoscan.yml", "cryptoscan.yaml", "cryptoscan.yml"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			below := filepath.Join(dir, "src")
+			if err := os.Mkdir(below, 0755); err != nil {
+				t.Fatal(err)
+			}
+			want := filepath.Join(dir, name)
+			if err := os.WriteFile(want, []byte("failOn: high\n"), 0644); err != nil {
+				t.Fatal(err)
+			}
+			for _, start := range []string{dir, below} {
+				if got := FindConfigFile(start); got != want {
+					t.Errorf("FindConfigFile(%q) = %q, want %q", start, got, want)
+				}
+			}
+		})
 	}
 }

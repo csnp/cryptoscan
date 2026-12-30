@@ -19,7 +19,7 @@ cryptoscan scan . --exclude baseline.json --baseline baseline.json --fail-on hig
 cryptoscan scan . --exclude baseline.json --format json --output baseline.json
 ```
 
-The baseline quotes the lines it lists, so a scan that reads it finds them again. `--exclude baseline.json` keeps it out of the scan.
+The baseline quotes the lines it lists. A scan that reads it, for example when it was written with `--pretty`, finds them again. `--exclude baseline.json` keeps it out of the scan.
 
 A baseline is portable across checkouts: each reviewed finding is matched on its path inside the scanned tree, its pattern and the text of its line, so the same baseline works on a CI runner that checks the repository out at a different path, and a line added above a reviewed finding does not make it new.
 
@@ -69,7 +69,7 @@ these runs exit 1. So does a file that CryptoScan leaves out for its name:
 | Lock files | `*.lock`, `package-lock.json`, `packages.lock.json` and `pnpm-lock.yaml` |
 | Minified code and source maps | `*.min.js`, `*-min.js`, `*.min.css`, `*-min.css` and `*.map` |
 | Backup copies | `*.bak`, `*.orig`, `*.old` and `*.disabled` |
-| Binary files | Images, archives, fonts, media, databases, Office and PDF files, programs and libraries, such as `logo.png` or `app.jar`, and `*.bin` and `*.dat` |
+| Binary files | Files with one of the common endings of images, archives, fonts, media, databases, Office and PDF files, programs and libraries, in small letters, such as `logo.png` or `app.jar`, and `*.bin` and `*.dat` |
 | Package metadata | `PKG-INFO` and `METADATA` |
 | Manifests that CryptoScan has no reader for | `build.gradle`, `Pipfile` and [the others](how-it-works.md#what-these-capabilities-mean) |
 

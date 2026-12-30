@@ -140,7 +140,7 @@ Algorithms vulnerable to Shor's algorithm on quantum computers.
 | RSA-001 | RSA Algorithm | VULNERABLE | High | `RSA`, `rsa`, `RSA-2048`, etc. |
 | RSA-1024 | RSA-1024 Key Size | VULNERABLE | Critical | 1024-bit RSA keys (broken classically) |
 | RSA-2048 | RSA-2048 Key Size | VULNERABLE | Medium | 2048-bit RSA keys |
-| ECC-001 | Elliptic Curve | VULNERABLE | High | `ECDSA`, `ECDH`, `P-256`, `secp256r1`, `Ed25519`, `Curve25519` |
+| ECC-001 | Elliptic Curve | VULNERABLE | High | `ECDSA`, `ECDH`, names that start with `ECDSA_` or `ECDH_` such as `ECDSA_do_sign`, `P-256`, `secp256r1`, `Ed25519`, `Curve25519` |
 | DSA-001 | DSA Algorithm | VULNERABLE | High | `DSA`, `ssh-dss`, DSA key generation |
 | DH-001 | Diffie-Hellman | VULNERABLE | High | `DiffieHellman`, `DHE`, `ECDHE` |
 

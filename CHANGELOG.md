@@ -405,6 +405,12 @@ All notable changes to CryptoScan are recorded here. This project follows
 
 ### Fixed
 
+- **OpenSSL calls such as `ECDSA_do_sign` and `ECDH_compute_key` are reported.**
+  ECC-001 did not match a name that goes on with an underscore, so code that
+  calls `ECDSA_do_sign`, `ECDSA_verify` or `ECDH_compute_key` gave no finding.
+  Names that start with `ECDSA_` or `ECDH_` are now ECC-001 findings. Upgrading:
+  these findings are new to the report and to a saved baseline, and a HIGH one
+  fails `gate`. Thanks to Rajvira10 (#20, #121).
 - **Source code whose file name starts like a document's is scanned.** A name
   that starts with `readme`, `changelog`, `contributing` or `license` made a
   file documentation, so `license_check.go` and `readme_generator.py` were left
@@ -896,7 +902,7 @@ All notable changes to CryptoScan are recorded here. This project follows
   or end inside a word.
 - **The README and `docs/how-it-works.md` point to `cryptoscan patterns list`
   for the full pattern list.** Both said every pattern is in `PATTERNS.md`,
-  whose tables list 85 pattern IDs: 14 of them are IDs the matcher does not
+  whose tables list 89 pattern IDs: 14 of them are IDs the matcher does not
   define, and 19 IDs the matcher defines are missing. `PATTERNS.md` now says
   that its tables are written by hand and that the command shows what a scan
   runs. `docs/commands.md` lists the `patterns` commands and their flags.

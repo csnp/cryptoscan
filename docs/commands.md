@@ -222,6 +222,8 @@ cryptoscan scan . --format sarif --output results.sarif
 cryptoscan scan . --format cbom --output crypto-bom.json
 ```
 
+In JSON, each finding has its severity twice: `severity` is a number, 0 (INFO), 1 (LOW), 2 (MEDIUM), 3 (HIGH) or 4 (CRITICAL), and `severityName` is the name. The name is new since 1.5.0.
+
 ### SARIF (Static Analysis Results Interchange Format)
 
 SARIF output integrates with GitHub Code Scanning, VS Code SARIF Viewer, and other security tools.

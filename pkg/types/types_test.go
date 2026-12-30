@@ -319,10 +319,10 @@ func TestFindingFields(t *testing.T) {
 	}
 }
 
-// A finding's severity is written by name, the form summary.bySeverity keys
-// on, rather than as the number 0 to 4.
-func TestFindingSeverityIsWrittenByName(t *testing.T) {
-	for _, sev := range []Severity{SeverityInfo, SeverityLow, SeverityMedium, SeverityHigh, SeverityCritical} {
+// A finding's severity is written as a number, 0 (INFO) to 4 (CRITICAL), and
+// its name is written beside it, so that a reader can use either.
+func TestFindingWritesSeverityNumberAndName(t *testing.T) {
+	for want, sev := range []Severity{SeverityInfo, SeverityLow, SeverityMedium, SeverityHigh, SeverityCritical} {
 		data, err := json.Marshal(Finding{ID: "X-001", Severity: sev})
 		if err != nil {
 			t.Fatalf("marshal: %v", err)
@@ -331,14 +331,17 @@ func TestFindingSeverityIsWrittenByName(t *testing.T) {
 		if err := json.Unmarshal(data, &doc); err != nil {
 			t.Fatalf("unmarshal: %v", err)
 		}
-		if got := doc["severity"]; got != sev.String() {
-			t.Errorf("severity %d is written as %#v, want %q", int(sev), got, sev.String())
+		if got := doc["severity"]; got != float64(want) {
+			t.Errorf("severity %s is written as %#v, want the number %d", sev, got, want)
+		}
+		if got := doc["severityName"]; got != sev.String() {
+			t.Errorf("severityName of %s is written as %#v, want %q", sev, got, sev.String())
 		}
 	}
 }
 
-// A severity is read by name in any case, and as the number an earlier
-// release wrote, so that an older JSON report still loads as a baseline.
+// A severity is read as the number a report carries and, in any case, as a
+// name, so that a JSON report that names it still loads as a baseline.
 func TestSeverityReadsNameOrNumber(t *testing.T) {
 	for _, tc := range []struct {
 		in   string
@@ -368,10 +371,10 @@ func TestSeverityReadsNameOrNumber(t *testing.T) {
 	}
 }
 
-// Every finding carries the algorithm and keySize keys: null when the pattern
-// names no algorithm or records no key size, the value otherwise. A finding
-// written this way reads back unchanged.
-func TestFindingAlwaysHasAlgorithmAndKeySizeKeys(t *testing.T) {
+// A finding has the algorithm and keySize keys only when it has a value for
+// them, so that a reader who gives a default for a missing key gets it. A
+// finding written this way reads back unchanged.
+func TestFindingLeavesOutKeysWithoutAValue(t *testing.T) {
 	for _, f := range []Finding{
 		{ID: "KEYSIZE-001", Type: "Hardcoded Key Size", Severity: SeverityLow},
 		{ID: "RSA-001", Algorithm: "RSA", Severity: SeverityHigh},
@@ -385,23 +388,11 @@ func TestFindingAlwaysHasAlgorithmAndKeySizeKeys(t *testing.T) {
 		if err := json.Unmarshal(data, &doc); err != nil {
 			t.Fatalf("unmarshal %s: %v", f.ID, err)
 		}
-		algorithm, ok := doc["algorithm"]
-		if !ok {
-			t.Errorf("%s: no algorithm key in %s", f.ID, data)
+		if algorithm, ok := doc["algorithm"]; ok != (f.Algorithm != "") || ok && algorithm != f.Algorithm {
+			t.Errorf("%s: algorithm %#v, present %t, in %s", f.ID, algorithm, ok, data)
 		}
-		keySize, ok := doc["keySize"]
-		if !ok {
-			t.Errorf("%s: no keySize key in %s", f.ID, data)
-		}
-		var wantAlgorithm, wantKeySize any
-		if f.Algorithm != "" {
-			wantAlgorithm = f.Algorithm
-		}
-		if f.KeySize != 0 {
-			wantKeySize = float64(f.KeySize)
-		}
-		if algorithm != wantAlgorithm || keySize != wantKeySize {
-			t.Errorf("%s: algorithm %#v, keySize %#v; want %#v and %#v", f.ID, algorithm, keySize, wantAlgorithm, wantKeySize)
+		if keySize, ok := doc["keySize"]; ok != (f.KeySize != 0) || ok && keySize != float64(f.KeySize) {
+			t.Errorf("%s: keySize %#v, present %t, in %s", f.ID, keySize, ok, data)
 		}
 
 		var back Finding
@@ -411,5 +402,17 @@ func TestFindingAlwaysHasAlgorithmAndKeySizeKeys(t *testing.T) {
 		if back.ID != f.ID || back.Algorithm != f.Algorithm || back.KeySize != f.KeySize || back.Severity != f.Severity {
 			t.Errorf("%s read back as %+v", f.ID, back)
 		}
+	}
+}
+
+// The two keys of a security level keep the names that 1.5.0 gives them. No
+// report of 1.5.0 shows the NIST level, so the recorded keys do not hold it.
+func TestSecurityLevelKeys(t *testing.T) {
+	data, err := json.Marshal(SecurityLevel{ClassicalBits: 1, NISTQuantumLevel: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"classicalBits":1,"nistQuantumLevel":2}`; string(data) != want {
+		t.Errorf("a security level is written as %s, want %s", data, want)
 	}
 }

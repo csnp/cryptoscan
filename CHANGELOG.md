@@ -332,17 +332,13 @@ All notable changes to CryptoScan are recorded here. This project follows
   its rule's help is the action for a certificate the root signed. The
   results carry no `partialFingerprints`.
 
-- **A JSON finding names its severity.** `--format json` wrote each finding's
-  severity as a number from 0 to 4, as in `"severity": 3`, while
-  `summary.bySeverity` is keyed by name. Each finding now carries the name, as
-  in `"severity": "HIGH"`, the form `summary.bySeverity`, the text report, CSV
-  and `cryptoscan patterns list --format json` use. A reader that compared the
-  number has to compare the name. A JSON report written by an earlier release,
-  with numbers, still loads as a `--baseline`.
-- **Every JSON finding has `algorithm` and `keySize`.** Both keys were left out
-  of a finding that had no value for them. They are now on every finding, as
-  `null` when the pattern names no algorithm or records no key size, and they
-  are the last two keys of the finding object.
+- **A JSON finding also names its severity.** `severity` is still a number,
+  from 0 (INFO) to 4 (CRITICAL), as in `"severity": 3`. The new key
+  `severityName` holds the name, as in `"severityName": "HIGH"`, the form
+  `summary.bySeverity`, the text report and CSV use. The `scan`, `gate`, `pqc`
+  and `patterns` commands all write both keys. A JSON report whose `severity`
+  is a name, as builds made between 1.5.0 and this release wrote it, still
+  loads as a `--baseline`.
 - **CBOM components describe more of what was found.** In `--format cbom` and
   `cryptoscan cbom` output, AES-GCM and ChaCha20-Poly1305 have the primitive
   `ae`, the CycloneDX value for authenticated encryption, where they had

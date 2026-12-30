@@ -99,15 +99,9 @@ func (s Severity) String() string {
 	}
 }
 
-// MarshalJSON writes a severity by name, such as "HIGH", which is how
-// summary.bySeverity, the text report, CSV and the patterns list name it.
-func (s Severity) MarshalJSON() ([]byte, error) {
-	return json.Marshal(s.String())
-}
-
-// UnmarshalJSON reads a severity by name, in any case. It also reads the
-// number 0 (INFO) to 4 (CRITICAL) that JSON reports from earlier releases
-// carry, so that such a report still loads as a baseline.
+// UnmarshalJSON reads a severity as the number 0 (INFO) to 4 (CRITICAL) that
+// a JSON report carries. It also reads a name, such as "HIGH", in any case, so
+// that a report that names its severities loads as a baseline.
 func (s *Severity) UnmarshalJSON(data []byte) error {
 	if string(data) == "null" {
 		return nil
@@ -236,27 +230,16 @@ type Finding struct {
 	EvidenceKind string `json:"-"`
 }
 
-// MarshalJSON writes the finding with the "algorithm" and "keySize" keys on
-// every finding: null when the pattern names no algorithm or records no key
-// size, so that a reader can index both keys without checking for them.
-// Reading such a finding back with encoding/json gives "" and 0.
+// MarshalJSON writes the finding with the name of its severity in
+// "severityName", beside the number in "severity".
 func (f Finding) MarshalJSON() ([]byte, error) {
 	// plain has Finding's fields and none of its methods, so marshaling it
-	// does not call this method again. The two fields below are less deeply
-	// nested than plain's fields of the same JSON name, so they replace them.
+	// does not call this method again.
 	type plain Finding
-	out := struct {
+	return json.Marshal(struct {
 		plain
-		Algorithm *string `json:"algorithm"`
-		KeySize   *int    `json:"keySize"`
-	}{plain: plain(f)}
-	if f.Algorithm != "" {
-		out.Algorithm = &f.Algorithm
-	}
-	if f.KeySize != 0 {
-		out.KeySize = &f.KeySize
-	}
-	return json.Marshal(out)
+		SeverityName string `json:"severityName"`
+	}{plain(f), f.Severity.String()})
 }
 
 // IsTrust reports whether the finding is a trust finding, one in the

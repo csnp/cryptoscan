@@ -56,6 +56,19 @@ func (m *Matcher) Patterns() []Pattern {
 	return slices.Clone(m.patterns)
 }
 
+// signatureKey matches a setting that holds a signature algorithm, such as
+// signature_algorithm, sigAlg or firmware_signature, and not a word that ends
+// in the same letters, such as design.
+const signatureKey = `(?:(?:[\w-]*[-_])?sig|(?-i:\w*[a-z]Sig))(?:n|nature|ning|ner)?`
+
+// settingIs returns an expression for a setting whose key matches key and
+// whose whole value is value, as in "kem: kyber". It is for a name that other
+// software shares: the key says that an algorithm is meant, and a value that
+// goes on, as in "signature = falcon.Header(name)", is not a match.
+func settingIs(key, value string) string {
+	return `\b` + key + `(?:[-_.]?alg(?:o|orithm)?)?["']?\s*[:=]\s*["']?` + value + `["']?\s*(?:[,;})\]#]|$)`
+}
+
 // Match checks a line against all patterns and returns findings
 func (m *Matcher) Match(line, file string, lineNum int) []types.Finding {
 	var findings []types.Finding
@@ -1340,11 +1353,16 @@ func (m *Matcher) loadPatterns() {
 	// ============================================
 
 	// ML-KEM (FIPS 203) - formerly Kyber
+	//
+	// Kyber is also a Go library for elliptic-curve cryptography
+	// (go.dedis.ch/kyber) and a token exchange, so that name alone does not
+	// report ML-KEM. It takes a parameter set, a post-quantum library, or a
+	// call that generates, encapsulates or decapsulates a key.
 	m.patterns = append(m.patterns, Pattern{
 		ID:          "PQC-MLKEM-001",
 		Name:        "ML-KEM Key Encapsulation",
 		Category:    "Post-Quantum Cryptography",
-		Regex:       regexp.MustCompile(`(?i)\b(ML[-_]?KEM[-_]?(512|768|1024)?|MLKEM(512|768|1024)?|Kyber[-_]?(512|768|1024)?|CRYSTALS[-_]?Kyber|mlkem|kem\.ML[-_]?KEM|oqs\.KeyEncapsulation.*ML[-_]?KEM|liboqs.*kyber)\b`),
+		Regex:       regexp.MustCompile(`(?i)\b(ML[-_]?KEM[-_]?(512|768|1024)?|MLKEM(512|768|1024)?|Kyber[-_]?(512|768|1024)|CRYSTALS[-_.]?Kyber|mlkem|kem\.ML[-_]?KEM|oqs\.KeyEncapsulation.*ML[-_]?KEM|(liboqs|pqcrypto).*kyber|getInstance\s*\(\s*["']Kyber|kyber(\.|::)\w*(512|768|1024)|kyber(\.|::)(key_?gen|key_?pair|generate_?key_?pair|encaps(ulate)?|decaps(ulate)?)|bouncycastle\.pqc\.\S*kyber\w*|wolfcrypt/\w*kyber\.h|kyber-k2so|from\s+kyber\s+import\s+Kyber|enable-kyber)\b|` + settingIs(`[\w-]*(?:kem|kex|key[-_]?exchange)`, `kyber`)),
 		Severity:    types.SeverityInfo,
 		Quantum:     types.QuantumSafe,
 		Algorithm:   "ML-KEM",
@@ -1385,11 +1403,16 @@ func (m *Matcher) loadPatterns() {
 	})
 
 	// FN-DSA (FIPS 206 draft) - formerly Falcon
+	//
+	// Falcon is also a Python web framework, and npm and Go packages, so that
+	// name alone does not report FN-DSA. It takes a parameter set, anywhere in
+	// an identifier such as OQS_SIG_alg_falcon_512, a post-quantum library, or
+	// a key type or call that the web framework does not have.
 	m.patterns = append(m.patterns, Pattern{
 		ID:          "PQC-FNDSA-001",
 		Name:        "FN-DSA Digital Signature",
 		Category:    "Post-Quantum Cryptography",
-		Regex:       regexp.MustCompile(`(?i)\b(FN[-_]?DSA[-_]?(512|1024)?|FNDSA|Falcon[-_]?(512|1024)?|oqs\.Signature.*Falcon|pqcrypto.*falcon)\b`),
+		Regex:       regexp.MustCompile(`(?i)\b(FN[-_]?DSA[-_]?(512|1024)?|FNDSA|\w*Falcon[-_]?(padded[-_]?)?(512|1024)([-_]?padded)?(?-i:[A-Z_]\w*)?|oqs\.Signature.*Falcon|pqcrypto.*falcon|bouncycastle\.pqc\.\S*falcon\w*|getInstance\s*\(\s*["']Falcon|falcon\.(SecretKey|PrivateKey|PublicKey|GenerateKey|KeyPair)|wolfcrypt/falcon\.h|algorand/falcon|from\s+falcon\s+import\s+\(?(\w+\s*,\s*)*(SecretKey|PrivateKey|PublicKey))\b|` + settingIs(signatureKey, `falcon`)),
 		Severity:    types.SeverityInfo,
 		Quantum:     types.QuantumSafe,
 		Algorithm:   "FN-DSA",
@@ -1415,11 +1438,15 @@ func (m *Matcher) loadPatterns() {
 	})
 
 	// LMS/HSS (SP 800-208) - Stateful hash-based signatures
+	//
+	// LMS is also short for learning management system, so the name alone does
+	// not report the signature. It takes a hash function or a tree height, as
+	// in LMS_SHA256_M32_H10, HSS beside it, or a post-quantum library.
 	m.patterns = append(m.patterns, Pattern{
 		ID:          "PQC-LMS-001",
 		Name:        "LMS/HSS Stateful Signature",
 		Category:    "Post-Quantum Cryptography",
-		Regex:       regexp.MustCompile(`(?i)\b(LMS[-_]?(SHA256)?[-_]?(H5|H10|H15|H20|H25)?|HSS[-_]?LMS|lms_sign|lms_keypair|Leighton[-_]?Micali)\b`),
+		Regex:       regexp.MustCompile(`(?i)\b(\w*LMS[-_]?(SHA256|SHAKE(256)?)[-_]?([MN](24|32)[-_]?)?H(5|10|15|20|25)(_\w*)?|LMS[-_]?SHA256|LMS[-_]?H(10|15|20|25)|(?-i:LMS[-_]H5)|HSS[-_/]?LMS|LMS[-_/]HSS|bouncycastle\.pqc\.\S*\.lms|getInstance\s*\(\s*["']LMS|lms_sign|lms_keypair|Leighton[-_]?Micali|wolfcrypt/\w*lms\.h)\b|` + settingIs(signatureKey, `lms`)),
 		Severity:    types.SeverityInfo,
 		Quantum:     types.QuantumSafe,
 		Algorithm:   "LMS",
